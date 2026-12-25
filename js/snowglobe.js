@@ -536,7 +536,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   /* ---------------- Varied, light snow ---------------- */
 
   const snow = createSnow({
-    count: mobile ? 150 : 440,
+    count: mobile ? 680 : 1450,
     radius: GLOBE_RADIUS * 0.955,
     texture: mats.textures.snow,
     pixelScale: 1900,

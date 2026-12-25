@@ -96,17 +96,8 @@ export default {
     });
     barkMat.bumpMap.repeat.set(2, 5);
     const coreMat = std(0x153326, { roughness: 0.95, envMapIntensity: 0.3 });
-    const snowKnit = createKnitSet('#f1f5ff', '#d5e2f4', mobile);
-    const snowGroundMat = snowMat({
-      vertexColors: true,
-      bumpMap: snowKnit.bumpMap,
-      normalMap: snowKnit.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      bumpScale: 0.016,
-      roughness: 0.88
-    });
-    snowGroundMat.bumpMap.repeat.set(6, 6);
-    snowGroundMat.normalMap.repeat.set(6, 6);
+    // Smooth white snow surface for the basin; the soil shows below it.
+    const snowGroundMat = snowMat({ vertexColors: true, roughness: 0.9, envMapIntensity: 0.42 });
     const snowPlainMat = snowMat({ roughness: 0.84 });
     const darkWood = std(0x3a2417, { roughness: 0.86 });
     const iceRimMat = std(0xe8f3fb, { roughness: 0.26, envMapIntensity: 0.7 });

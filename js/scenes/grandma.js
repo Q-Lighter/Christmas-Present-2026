@@ -53,17 +53,8 @@ export default {
     /* ---------------- Shared materials ---------------- */
 
     const snowPlain = snowMat({ roughness: 0.85 });
-    const snowKnit = createKnitSet('#f1f5ff', '#d5e2f4', mobile);
-    const snowGroundMat = snowMat({
-      vertexColors: true,
-      bumpMap: snowKnit.bumpMap,
-      normalMap: snowKnit.normalMap,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      bumpScale: 0.008,
-      roughness: 0.88
-    });
-    snowGroundMat.bumpMap.repeat.set(6, 6);
-    snowGroundMat.normalMap.repeat.set(6, 6);
+    // Smooth white snow surface for the basin; the soil shows below it.
+    const snowGroundMat = snowMat({ vertexColors: true, roughness: 0.9, envMapIntensity: 0.42 });
     const boughA = boughMaterial(createBoughTexture(mobile, 0));
     const boughB = boughMaterial(createBoughTexture(mobile, 1));
     const barkMat = std(0x4a3122, { roughness: 0.95, envMapIntensity: 0.3 });

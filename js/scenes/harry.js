@@ -175,17 +175,8 @@ export default {
     /* ---------------- Shared materials ---------------- */
 
     const snowPlain = snowMat({ roughness: 0.85 });
-    const snowKnit = createKnitSet('#f1f5ff', '#d5e2f4', mobile);
-    const snowGroundMat = snowMat({
-      vertexColors: true,
-      bumpMap: snowKnit.bumpMap,
-      normalMap: snowKnit.normalMap,
-      normalScale: new THREE.Vector2(0.36, 0.36),
-      bumpScale: 0.012,
-      roughness: 0.88
-    });
-    snowGroundMat.bumpMap.repeat.set(6, 6);
-    snowGroundMat.normalMap.repeat.set(6, 6);
+    // Smooth white snow surface for the basin; the soil shows below it.
+    const snowGroundMat = snowMat({ vertexColors: true, roughness: 0.9, envMapIntensity: 0.42 });
     // Concrete panels with recessed joints for the tower and terminal base.
     const concreteSet = createMasonrySet({
       w: 96, h: 128, base: '#cdd2da', mortar: '#787e87', kind: 'stone', seed: 23,

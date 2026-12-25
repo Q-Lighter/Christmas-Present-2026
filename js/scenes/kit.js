@@ -889,12 +889,81 @@ export function createIceTexture(mobile = false, seed = 31) {
  * Geometry helpers
  * ===================================================================== */
 
+/** Earthy soil texture set for the visible side of the basin. */
+export function createSoilSet(mobile = false, seed = 5) {
+  const S = mobile ? 96 : 128;
+  const canvas = makeCanvas(S, S);
+  const ctx = canvas.getContext('2d');
+  const bump = makeCanvas(S, S);
+  const bctx = bump.getContext('2d');
+  const rnd = mulberry32(seed * 733 + 11);
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#8a6748');
+  bg.addColorStop(0.55, '#684a31');
+  bg.addColorStop(1, '#47301f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#6a6a6a';
+  bctx.fillRect(0, 0, S, S);
+
+  // Crumbs and clods.
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const r = 1 + rnd() * 3.4;
+    const light = rnd() < 0.45;
+    ctx.fillStyle = light ? `rgba(112, 82, 55, ${0.16 + rnd() * 0.22})` : `rgba(22, 13, 8, ${0.18 + rnd() * 0.26})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * (0.55 + rnd() * 0.5), rnd() * TAU, 0, TAU);
+    ctx.fill();
+    bctx.fillStyle = light ? 'rgba(215, 215, 215, 0.35)' : 'rgba(40, 40, 40, 0.35)';
+    bctx.beginPath();
+    bctx.ellipse(x, y, r, r * (0.55 + rnd() * 0.5), rnd() * TAU, 0, TAU);
+    bctx.fill();
+  }
+  // Small pebbles and rootlets.
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * S;
+    const y = rnd() * S;
+    const r = 2 + rnd() * 3;
+    ctx.fillStyle = `rgba(${120 + rnd() * 40 | 0}, ${104 + rnd() * 34 | 0}, ${86 + rnd() * 28 | 0}, 0.72)`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.7, rnd() * TAU, 0, TAU);
+    ctx.fill();
+    bctx.fillStyle = 'rgba(240, 240, 240, 0.6)';
+    bctx.beginPath();
+    bctx.ellipse(x, y, r, r * 0.7, rnd() * TAU, 0, TAU);
+    bctx.fill();
+  }
+  bctx.strokeStyle = 'rgba(210, 190, 160, 0.28)';
+  for (let i = 0; i < 12; i++) {
+    bctx.lineWidth = 0.8 + rnd();
+    bctx.beginPath();
+    let x = rnd() * S;
+    let y = rnd() * S;
+    bctx.moveTo(x, y);
+    for (let k = 0; k < 4; k++) {
+      x += (rnd() - 0.5) * 14;
+      y += 4 + rnd() * 8;
+      bctx.lineTo(x, y);
+    }
+    bctx.stroke();
+  }
+  const repeat = [3, 2];
+  return {
+    map: canvasTexture(canvas, { srgb: true, repeat, wrap: THREE.RepeatWrapping, anisotropy: 4 }),
+    bumpMap: canvasTexture(bump, { srgb: false, repeat, wrap: THREE.RepeatWrapping, anisotropy: 4 }),
+    normalMap: canvasTexture(heightToNormalCanvas(bump, 2.2), { srgb: false, repeat, wrap: THREE.RepeatWrapping, anisotropy: 4 })
+  };
+}
+
 /**
- * Displaced snow floor that fills the bottom of the globe. The snow plateau
- * runs edge to edge across the full width of the glass at topY, then follows
- * the inside of the glass sphere down below the collar line and closes with a
- * solid bottom cap. There is no dark ring, gap or visible underside. Vertex
- * colours bake in blue shadow and contact AO under footprints.
+ * Snow-capped soil basin filling the bottom of the globe. A smooth white snow
+ * plateau runs edge to edge at topY, rolls over a short lip, and below it the
+ * cut side of the soil is visible inside the glass down to the collar. Both
+ * halves render double-sided so the near wall is never culled. Vertex colours
+ * bake in blue snow shadow, contact AO under footprints and depth shading in
+ * the soil.
  */
 export function createSnowBasin({
   radius = 1.16,
@@ -905,6 +974,7 @@ export function createSnowBasin({
   footprints = [],
   mobile = false,
   material,
+  soilMaterial = null,
   x = 0,
   z = 0
 }) {
@@ -939,27 +1009,28 @@ export function createSnowBasin({
 
   const rings = mobile ? 12 : 18;
   const segs = mobile ? 44 : 64;
-  const positions = [];
-  const uvs = [];
-  const colors = [];
-  const indices = [];
 
-  const pushVertex = (px, py, pz, aoMul = 1, wallMix = 0, uvOverride = null) => {
-    positions.push(px, py, pz);
-    if (uvOverride) uvs.push(uvOverride[0], uvOverride[1]);
-    else uvs.push(px / (rimR * 2) + 0.5, pz / (rimR * 2) + 0.5);
+  /* ===================== Smooth white snow cap ===================== */
+
+  const sPos = [];
+  const sUv = [];
+  const sCol = [];
+  const sIdx = [];
+
+  const pushSnow = (px, py, pz, aoMul = 1, wallMix = 0, uvOverride = null) => {
+    sPos.push(px, py, pz);
+    if (uvOverride) sUv.push(uvOverride[0], uvOverride[1]);
+    else sUv.push(px / (rimR * 2) + 0.5, pz / (rimR * 2) + 0.5);
     const ao = aoAt(px, pz) * aoMul;
     // Sunlit snow stays creamy white; occluded snow drifts into cool blue.
     const r = 0.50 + 0.50 * ao;
     const g = 0.60 + 0.40 * ao;
     const b = 0.82 + 0.18 * ao;
-    // The snow wall inside the glass stays bright: just a light cool shade so
-    // the lower globe reads as solid snow, never as an empty dark bowl.
-    colors.push(r * (1 - wallMix * 0.07), g * (1 - wallMix * 0.045), b * (1 - wallMix * 0.015));
+    sCol.push(r * (1 - wallMix * 0.07), g * (1 - wallMix * 0.045), b * (1 - wallMix * 0.015));
   };
 
-  // ---- Plateau: centre fan + rings out to the glass wall.
-  pushVertex(x, heightAt(x, z), z);
+  // Plateau: centre fan + rings out to the glass wall.
+  pushSnow(x, heightAt(x, z), z);
   for (let i = 1; i <= rings; i++) {
     const t = i / rings;
     const r = rimR * t;
@@ -967,15 +1038,14 @@ export function createSnowBasin({
       const a = (s / segs) * TAU;
       const px = x + Math.cos(a) * r;
       const pz = z + Math.sin(a) * r;
-      // The outer ring meets the glass wall at exactly topY.
       const py = i === rings ? topY : heightAt(px, pz);
-      pushVertex(px, py, pz);
+      pushSnow(px, py, pz);
     }
   }
   for (let s = 0; s < segs; s++) {
     const a = 1 + s;
     const b = 1 + ((s + 1) % segs);
-    indices.push(0, b, a);
+    sIdx.push(0, b, a);
   }
   for (let i = 0; i < rings; i++) {
     const a0 = 1 + i * segs;
@@ -986,86 +1056,156 @@ export function createSnowBasin({
       const b = a0 + s1;
       const c = b0 + s;
       const d = b0 + s1;
-      indices.push(a, b, d, a, d, c);
+      sIdx.push(a, b, d, a, d, c);
     }
   }
 
-  // ---- Wall: slides down along the inside of the glass into the collar.
-  // y samples get denser toward the bottom where the sphere curves in fast.
-  const wallYs = [];
-  const wallSteps = mobile ? 6 : 8;
-  for (let i = 1; i <= wallSteps; i++) {
-    const t = i / wallSteps;
-    // ease-in so the first steps hug the upper wall closely
-    wallYs.push(topY + (floorY - topY) * Math.pow(t, 1.35));
-  }
-  const wallStart = positions.length / 3;
-  wallYs.forEach((wy, wi) => {
-    const wr = Math.sqrt(Math.max(0.0004, radius * radius - wy * wy)) - inset;
-    const aoMul = 0.97 - 0.22 * ((wi + 1) / wallSteps);
+  // Rolled snow lip overhanging the soil below: two short rings.
+  const lipSteps = mobile ? 2 : 3;
+  const lipDepth = 0.075;
+  const lipStart = sPos.length / 3;
+  for (let li = 1; li <= lipSteps; li++) {
+    const t = li / lipSteps;
+    const wy = topY - lipDepth * Math.pow(t, 1.25);
+    const wr = Math.sqrt(Math.max(0.0004, radius * radius - wy * wy)) - inset + 0.005 * (1 - t * 0.5);
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * TAU;
-      // Wrap the grain around the bowl at the same texel density as the top,
-      // so the normal map never stretches into vertical stripes.
-      pushVertex(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, aoMul, 1, [
+      pushSnow(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, 1 - 0.1 * t, 0.7, [
         (s / segs) * Math.PI,
-        (topY - wy) / (rimR * 2)
+        t * 0.12
       ]);
     }
-  });
+  }
   const plateauRim = 1 + rings * segs;
-  const ringIdx = (ring, s) => (ring === -1 ? plateauRim : wallStart + ring * segs) + (s % segs);
-  for (let ring = -1; ring < wallYs.length - 1; ring++) {
+  const sRingIdx = (ring, s) => (ring === -1 ? plateauRim : lipStart + ring * segs) + (s % segs);
+  for (let ring = -1; ring < lipSteps - 1; ring++) {
     for (let s = 0; s < segs; s++) {
-      const a = ringIdx(ring, s);
-      const b = ringIdx(ring, s + 1);
-      const c = ringIdx(ring + 1, s);
-      const d = ringIdx(ring + 1, s + 1);
-      // Facing inward and up.
-      indices.push(a, d, b, a, c, d);
+      const a = sRingIdx(ring, s);
+      const b = sRingIdx(ring, s + 1);
+      const c = sRingIdx(ring + 1, s);
+      const d = sRingIdx(ring + 1, s + 1);
+      sIdx.push(a, d, b, a, c, d);
     }
   }
 
-  // ---- Solid bottom cap so the underside is sealed.
-  const capCentre = positions.length / 3;
-  positions.push(x, floorY - 0.015, z);
-  uvs.push(0.5, 0.5);
-  colors.push(0.46, 0.54, 0.7);
-  const capStart = positions.length / 3;
-  for (let s = 0; s < segs; s++) {
-    const a = (s / segs) * TAU;
-    const cr = Math.sqrt(Math.max(0.0004, radius * radius - floorY * floorY)) - inset;
-    positions.push(x + Math.cos(a) * cr, floorY, z + Math.sin(a) * cr);
-    uvs.push(0.5, 0.5);
-    colors.push(0.46, 0.54, 0.7);
-  }
-  const lastRing = wallStart + (wallYs.length - 1) * segs;
-  for (let s = 0; s < segs; s++) {
-    const s1 = (s + 1) % segs;
-    indices.push(capCentre, capStart + s, capStart + s1);
-    // Stitch the last wall ring to the cap ring (same radius and height).
-    indices.push(lastRing + s, capStart + s, capStart + s1, lastRing + s, capStart + s1, lastRing + s1);
-  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+  snowGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUv, 2));
+  snowGeo.setAttribute('color', new THREE.Float32BufferAttribute(sCol, 3));
+  snowGeo.setIndex(sIdx);
+  snowGeo.computeVertexNormals();
+  snowGeo.computeBoundingSphere();
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-
-  // Snow is read from outside the glass as well as from inside the scene, so
-  // the basin must render both faces. Without this the near side of the wall
-  // is culled and the snow looks like it floats over an empty glass bowl.
   if (material) {
     material.side = THREE.DoubleSide;
+    material.vertexColors = true;
     material.needsUpdate = true;
   }
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  return { mesh, heightAt, rimR, floorY };
+  const snowMesh = new THREE.Mesh(snowGeo, material);
+  snowMesh.receiveShadow = true;
+  snowMesh.castShadow = false;
+
+  /* ===================== Soil wall and bottom cap ===================== */
+
+  let soil = soilMaterial;
+  if (!soil) {
+    const soilSet = createSoilSet(mobile, seed);
+    soil = new THREE.MeshStandardMaterial({
+      map: soilSet.map,
+      bumpMap: soilSet.bumpMap,
+      normalMap: soilSet.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      bumpScale: 0.03,
+      roughness: 0.97,
+      metalness: 0,
+      vertexColors: true,
+      envMapIntensity: 0.35,
+      // A little self-light so the cut earth reads warm brown in the dark
+      // lower globe instead of falling to black.
+      emissive: new THREE.Color(0x34231a),
+      emissiveIntensity: 0.55,
+      emissiveMap: soilSet.map,
+      side: THREE.DoubleSide
+    });
+  } else {
+    soil.side = THREE.DoubleSide;
+    soil.vertexColors = true;
+    soil.needsUpdate = true;
+  }
+
+  const ePos = [];
+  const eUv = [];
+  const eCol = [];
+  const eIdx = [];
+  const soilTop = topY - lipDepth * 0.55;
+
+  const pushSoil = (px, py, pz, depthT, u, v) => {
+    ePos.push(px, py, pz);
+    eUv.push(u, v);
+    const shade = 1.02 - 0.5 * depthT;
+    eCol.push(shade, shade * 0.97, shade * 0.93);
+  };
+
+  const eSteps = mobile ? 7 : 10;
+  const eYs = [];
+  for (let i = 0; i <= eSteps; i++) {
+    const t = i / eSteps;
+    eYs.push(soilTop + (floorY - soilTop) * Math.pow(t, 1.25));
+  }
+  eYs.forEach((wy, wi) => {
+    // Sit just inside the snow lip so the snow visibly overhangs the earth.
+    const wr = Math.sqrt(Math.max(0.0004, radius * radius - wy * wy)) - inset - 0.003;
+    const depthT = wi / eSteps;
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * TAU;
+      pushSoil(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, depthT, (s / segs) * 4, (soilTop - wy) * 3.2);
+    }
+  });
+  const eRow = segs + 1;
+  for (let wi = 0; wi < eSteps; wi++) {
+    for (let s = 0; s < segs; s++) {
+      const a = wi * eRow + s;
+      const b = wi * eRow + s + 1;
+      const c = (wi + 1) * eRow + s;
+      const d = (wi + 1) * eRow + s + 1;
+      eIdx.push(a, d, b, a, c, d);
+    }
+  }
+
+  // Solid bottom cap so the underside is sealed.
+  const capCentre = ePos.length / 3;
+  ePos.push(x, floorY - 0.015, z);
+  eUv.push(0.5, 0.5);
+  eCol.push(0.5, 0.48, 0.45);
+  const capStart = ePos.length / 3;
+  const cr = Math.sqrt(Math.max(0.0004, radius * radius - floorY * floorY)) - inset - 0.003;
+  for (let s = 0; s < segs; s++) {
+    const a = (s / segs) * TAU;
+    ePos.push(x + Math.cos(a) * cr, floorY, z + Math.sin(a) * cr);
+    eUv.push(0.5 + Math.cos(a) * 0.4, 0.5 + Math.sin(a) * 0.4);
+    eCol.push(0.5, 0.48, 0.45);
+  }
+  const lastRow = eSteps * eRow;
+  for (let s = 0; s < segs; s++) {
+    const s1 = s + 1;
+    eIdx.push(capCentre, capStart + s, capStart + s1);
+    eIdx.push(lastRow + s, capStart + s, capStart + s1, lastRow + s, capStart + s1, lastRow + s1);
+  }
+
+  const soilGeo = new THREE.BufferGeometry();
+  soilGeo.setAttribute('position', new THREE.Float32BufferAttribute(ePos, 3));
+  soilGeo.setAttribute('uv', new THREE.Float32BufferAttribute(eUv, 2));
+  soilGeo.setAttribute('color', new THREE.Float32BufferAttribute(eCol, 3));
+  soilGeo.setIndex(eIdx);
+  soilGeo.computeVertexNormals();
+  soilGeo.computeBoundingSphere();
+  const soilMesh = new THREE.Mesh(soilGeo, soil);
+  soilMesh.receiveShadow = true;
+  soilMesh.castShadow = false;
+
+  const group = new THREE.Group();
+  group.add(snowMesh, soilMesh);
+  return { mesh: group, snowMesh, soilMesh, heightAt, rimR, floorY };
 }
 
 /** Layered snow-laden pine built from a trunk, alpha-masked bough cards and snow clumps. */

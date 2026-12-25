@@ -62,6 +62,19 @@ function makeRunwayTexture(mobile) {
       ctx.fillRect(x0 + keyW * 1.55, ky, keyW, kh);
     }
   }
+  // Touchdown zone bars and aiming point blocks either side of centre.
+  for (const cx of [0.32, 0.42, 0.58, 0.68]) {
+    for (const sy of [0.25, 0.75]) {
+      ctx.fillStyle = white;
+      ctx.fillRect(W * cx - W * 0.011, H * sy - H * 0.028, W * 0.022, H * 0.056);
+    }
+  }
+  for (const cx of [0.355, 0.645]) {
+    for (const sy of [0.3, 0.7]) {
+      ctx.fillStyle = white;
+      ctx.fillRect(W * cx - W * 0.022, H * sy - H * 0.022, W * 0.044, H * 0.044);
+    }
+  }
   // Runway numbers, turned to read along the strip.
   ctx.fillStyle = white;
   ctx.textAlign = 'center';
@@ -78,6 +91,59 @@ function makeRunwayTexture(mobile) {
   ctx.fillText('27', 0, 0);
   ctx.restore();
 
+  return canvasTexture(canvas, { srgb: true, wrap: THREE.ClampToEdgeWrapping, anisotropy: 4 });
+}
+
+function makeApronTexture(mobile) {
+  const S = mobile ? 160 : 256;
+  const canvas = makeCanvas(S, S);
+  const ctx = canvas.getContext('2d');
+  const rnd = mulberry32(5511);
+  // Pale, weathered concrete slabs.
+  ctx.fillStyle = '#8b9096';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < (S * S) / 30; i++) {
+    const v = 112 + Math.floor(rnd() * 52);
+    ctx.fillStyle = `rgba(${v}, ${v + 2}, ${v + 3}, ${0.05 + rnd() * 0.1})`;
+    const r = 2 + rnd() * 9;
+    ctx.beginPath();
+    ctx.ellipse(rnd() * S, rnd() * S, r, r * (0.4 + rnd() * 0.6), rnd() * TAU, 0, TAU);
+    ctx.fill();
+  }
+  // Expansion joints in a slab grid.
+  ctx.strokeStyle = 'rgba(42, 46, 52, 0.72)';
+  ctx.lineWidth = Math.max(1.4, S * 0.008);
+  const cells = 5;
+  for (let i = 1; i < cells; i++) {
+    const p = (i / cells) * S;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
+  }
+  // Tyre marks and oil stains near the stand.
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = 'rgba(30, 32, 36, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(S * (0.3 + rnd() * 0.4), S * (0.3 + rnd() * 0.4), S * 0.09, S * 0.03, rnd() * TAU, 0, TAU);
+    ctx.fill();
+  }
+  // Yellow stand lead-in line and orange stand safety line.
+  ctx.strokeStyle = '#d9b23a';
+  ctx.lineWidth = Math.max(2, S * 0.016);
+  ctx.setLineDash([S * 0.07, S * 0.045]);
+  ctx.beginPath();
+  ctx.moveTo(S * 0.08, S * 0.86);
+  ctx.lineTo(S * 0.5, S * 0.5);
+  ctx.lineTo(S * 0.5, S * 0.1);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(220, 92, 42, 0.85)';
+  ctx.lineWidth = Math.max(1.6, S * 0.012);
+  ctx.strokeRect(S * 0.24, S * 0.2, S * 0.52, S * 0.5);
+  // White stand bars.
+  ctx.strokeStyle = 'rgba(240, 243, 248, 0.9)';
+  ctx.lineWidth = Math.max(1.8, S * 0.012);
+  ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, S * 0.3, Math.PI * 0.9, Math.PI * 1.1); ctx.stroke();
+  ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, S * 0.3, Math.PI * 1.9, Math.PI * 2.1); ctx.stroke();
   return canvasTexture(canvas, { srgb: true, wrap: THREE.ClampToEdgeWrapping, anisotropy: 4 });
 }
 
@@ -264,19 +330,77 @@ export default {
       group.add(bank);
     }
 
-    // Dark cleared apron in front of the terminal where the A380s stand.
+    // Concrete apron in front of the terminal where the A380 stands: pale
+    // slabbed concrete with expansion joints, stand lead-in lines and stains.
     const apronTop = TOP + 0.048;
+    const apronTex = makeApronTexture(mobile);
     const apronMat = new THREE.MeshStandardMaterial({
-      color: 0x2b3038, roughness: 0.58, metalness: 0.1, envMapIntensity: 0.6
+      map: apronTex, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.45
     });
-    const apron = new THREE.Mesh(new THREE.CircleGeometry(1, mobile ? 28 : 44), apronMat);
+    const apron = new THREE.Mesh(new THREE.CircleGeometry(1, mobile ? 30 : 52), apronMat);
     apron.rotation.x = -Math.PI / 2;
     apron.scale.set(0.52, 0.44, 1);
-    apron.position.set(0.36, apronTop, 0.30);
+    apron.position.set(0.36, apronTop + 0.004, 0.30);
     group.add(apron);
+    // A thin concrete kerb lip around the apron edge.
+    const apronKerb = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 5, mobile ? 30 : 52), concrete);
+    apronKerb.rotation.x = Math.PI / 2;
+    apronKerb.scale.set(0.52, 0.44, 0.55);
+    apronKerb.position.set(0.36, apronTop + 0.004, 0.30);
+    group.add(apronKerb);
+
+    // Taxi lane linking the runway to the apron: dark asphalt, dashed yellow
+    // centreline, holding bars and blue taxiway edge lights.
+    const laneTop = TOP + 0.056;
+    const edgeSpecsHold = [];
+    {
+      const A = { x: -0.225, z: -0.052 };
+      const B = { x: 0.13, z: 0.19 };
+      const dx = B.x - A.x;
+      const dz = B.z - A.z;
+      const len = Math.hypot(dx, dz);
+      const rot = Math.atan2(-dz, dx);
+      const mx = (A.x + B.x) * 0.5;
+      const mz = (A.z + B.z) * 0.5;
+      const laneMat = new THREE.MeshStandardMaterial({ color: 0x2c3037, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.5 });
+      const lane = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.095), laneMat);
+      lane.position.set(mx, laneTop - 0.025, mz);
+      lane.rotation.y = rot;
+      group.add(lane);
+      const lineMat = glowMat(1.5, 1.12, 0.34);
+      for (let i = 0; i < 5; i++) {
+        const t = 0.12 + i * 0.19;
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.003, 0.009), lineMat);
+        dash.position.set(A.x + dx * t, laneTop + 0.002, A.z + dz * t);
+        dash.rotation.y = rot;
+        group.add(dash);
+      }
+      // Holding point bars where the lane meets the runway.
+      for (const off of [-0.014, 0.014]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.003, 0.085), std(0xd9b23a, { roughness: 0.6, emissive: 0x6a4a10, emissiveIntensity: 0.6 }));
+        bar.position.set(A.x + dx * 0.02 + off * 0.76, laneTop + 0.002, A.z + dz * 0.02 + off * 0.65);
+        bar.rotation.y = rot;
+        group.add(bar);
+      }
+      // Blue taxiway edge lights down both sides of the lane.
+      const sideX = -dz / len;
+      const sideZ = dx / len;
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const t = 0.14 + i * 0.24;
+          edgeSpecsHold.push({
+            x: A.x + dx * t + sideX * side * 0.057,
+            y: laneTop + 0.008,
+            z: A.z + dz * t + sideZ * side * 0.057,
+            r: 0.5, g: 1.2, b: 2.8
+          });
+        }
+      }
+    }
 
     // Edge lights (instanced, warm white and cool blue) + one glow Points halo.
     const edgeSpecs = [];
+    edgeSpecs.push(...edgeSpecsHold);
     const edgeCount = mobile ? 10 : 13;
     for (let i = 0; i < edgeCount; i++) {
       const t = -RW.len * 0.5 + 0.06 + (i / (edgeCount - 1)) * (RW.len - 0.12);
@@ -444,6 +568,39 @@ export default {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.11, 6), towerDark);
     mast.position.y = 1.06;
     tower.add(mast);
+    // Roof radar dish on a side bracket and an anemometer cross on the mast.
+    const radarBracket = new THREE.Mesh(rbox(0.07, 0.012, 0.012, 0.003, 1), towerDark);
+    radarBracket.position.set(0.09, 1.0, 0.0);
+    tower.add(radarBracket);
+    const radarDish = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 6, 0, TAU, 0, Math.PI * 0.45), concrete);
+    radarDish.scale.set(0.42, 1, 1.0);
+    radarDish.rotation.z = -0.5;
+    radarDish.position.set(0.132, 1.03, 0);
+    tower.add(radarDish);
+    const anemo = new THREE.Mesh(rbox(0.07, 0.006, 0.006, 0.002, 1), towerDark);
+    anemo.position.set(0, 1.075, 0);
+    tower.add(anemo);
+    for (const s of [-1, 1]) {
+      const cup = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), towerDark);
+      cup.position.set(s * 0.036, 1.075, 0);
+      tower.add(cup);
+    }
+    // Red obstruction lamps on the two warning bands and a lit doorway hood.
+    for (const by of [0.3, 0.64]) {
+      for (const a of [0.35, 3.5]) {
+        const wr = 0.05 - 0.014 * (by / 0.8) + 0.008;
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), glowMat(3.0, 0.32, 0.2));
+        lamp.position.set(Math.sin(a) * wr, by, Math.cos(a) * wr);
+        tower.add(lamp);
+      }
+    }
+    const hood = new THREE.Mesh(rbox(0.095, 0.014, 0.05, 0.005, 1), towerDark);
+    hood.position.set(Math.sin(doorAng) * 0.075, 0.152, Math.cos(doorAng) * 0.075);
+    hood.rotation.y = doorAng;
+    tower.add(hood);
+    const doorLamp = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), glowMat(2.8, 2.0, 0.9));
+    doorLamp.position.set(Math.sin(doorAng) * 0.07, 0.142, Math.cos(doorAng) * 0.07);
+    tower.add(doorLamp);
 
     const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.8, 0.3, 0.16), toneMapped: false });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 6), beaconMat);
@@ -579,6 +736,60 @@ export default {
     // on the camera-side flank, so the aircraft is visibly boarding at the gate.
     addBridge(0.844, -0.050, 0.458, 0.233);
 
+    // Rooftop plant: snow-capped air handling units, vent stacks and red
+    // obstruction lights along the terminal roof.
+    for (const [a, w, d] of [[TH0 + 0.22, 0.11, 0.085], [TH0 + 0.48, 0.13, 0.09], [TH0 + 0.74, 0.1, 0.08]]) {
+      const r = 0.95;
+      const unit = new THREE.Group();
+      unit.position.set(Math.sin(a) * r, TY1 + 0.045, Math.cos(a) * r);
+      unit.rotation.y = a;
+      const body = new THREE.Mesh(rbox(w, 0.055, d, 0.008, 1), terminalTrim);
+      unit.add(body);
+      const grill = new THREE.Mesh(rbox(w * 0.6, 0.012, d * 0.6, 0.003, 1), towerDark);
+      grill.position.y = 0.032;
+      unit.add(grill);
+      const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 5), snowPlain);
+      capSnow.scale.set(w * 1.15, 0.3, d * 1.1);
+      capSnow.position.y = 0.036;
+      unit.add(capSnow);
+      terminal.add(unit);
+    }
+    // A row of warm soffit downlights under the front eave.
+    for (let k = 0; k < 9; k++) {
+      const a = TH0 + 0.06 + (k / 8) * (TLEN - 0.12);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 5), windowWarm);
+      bulb.position.set(Math.sin(a) * (TRF - 0.045), TY1 - 0.028, Math.cos(a) * (TRF - 0.045));
+      terminal.add(bulb);
+    }
+    // Gate signs above the two entrance doors.
+    for (const da of [TH0 + 0.3, TH0 + 0.7]) {
+      const sign = new THREE.Mesh(rbox(0.058, 0.024, 0.008, 0.003, 1), windowSoft);
+      sign.position.set(Math.sin(da) * (TRF - 0.014), TY0 + 0.15, Math.cos(da) * (TRF - 0.014));
+      sign.rotation.y = da;
+      terminal.add(sign);
+      const frame = new THREE.Mesh(rbox(0.07, 0.032, 0.006, 0.002, 1), terminalTrim);
+      frame.position.set(Math.sin(da) * (TRF - 0.008), TY0 + 0.15, Math.cos(da) * (TRF - 0.008));
+      frame.rotation.y = da;
+      terminal.add(frame);
+    }
+    // Concrete kerb and bollards along the terminal forecourt.
+    const forecourt = new THREE.Mesh(
+      new THREE.CylinderGeometry(TRF + 0.022, TRF + 0.03, 0.03, mobile ? 16 : 26, 1, true, TH0, TLEN),
+      concrete
+    );
+    forecourt.position.y = TY0 + 0.012;
+    terminal.add(forecourt);
+    for (let k = 0; k < 8; k++) {
+      const a = TH0 + 0.05 + (k / 7) * (TLEN - 0.1);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.06, 6), terminalTrim);
+      bollard.position.set(Math.sin(a) * (TRF + 0.06), TY0 + 0.036, Math.cos(a) * (TRF + 0.06));
+      terminal.add(bollard);
+      const snowTop = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 4), snowPlain);
+      snowTop.scale.set(1, 0.5, 1);
+      snowTop.position.set(Math.sin(a) * (TRF + 0.06), TY0 + 0.069, Math.cos(a) * (TRF + 0.06));
+      terminal.add(snowTop);
+    }
+
     // Soft volumetric floodlight cones spilling from the terminal roof onto
     // the apron. Cheap additive cones, fine on phones.
     const floodMat = new THREE.MeshBasicMaterial({
@@ -705,6 +916,10 @@ export default {
           intake.rotation.z = -Math.PI / 2;
           intake.position.set(ex + engineLen * 0.5 + 0.002, FY - 0.058, ez);
           g.add(intake);
+          const fan = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.022, 8), planeWing);
+          fan.rotation.z = Math.PI / 2;
+          fan.position.set(ex + engineLen * 0.5 + 0.008, FY - 0.058, ez);
+          g.add(fan);
           const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.02, mobile ? 6 : 8), metalDark);
           nozzle.rotation.z = -Math.PI / 2;
           nozzle.position.set(ex - engineLen * 0.5 - 0.008, FY - 0.058, ez);
@@ -731,6 +946,38 @@ export default {
       const stab = new THREE.Mesh(rbox(0.07, 0.008, 0.25, 0.003, 1), planeWing);
       stab.position.set(-0.33, FY + 0.014, 0);
       g.add(stab);
+
+      // Passenger doors on both decks, flap-track fairings and nav lights.
+      for (const s of [-1, 1]) {
+        for (const dxp of [-0.175, -0.06, 0.05, 0.14]) {
+          for (const row of rows) {
+            const door = new THREE.Mesh(rbox(0.022, 0.034, 0.004, 0.004, 1), windowBand);
+            door.position.set(dxp, FY + row.dy, s * (row.z + 0.0007));
+            g.add(door);
+          }
+        }
+        for (const fx of [-0.09, -0.04, 0.01]) {
+          const fairing = new THREE.Mesh(rbox(0.036, 0.012, 0.012, 0.004, 1), planeWing);
+          fairing.position.set(fx, FY - 0.026, s * 0.172);
+          g.add(fairing);
+        }
+        const nav = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), glowMat(s < 0 ? 3.0 : 0.35, s < 0 ? 0.4 : 2.9, 0.35));
+        nav.position.set(-0.105, FY + 0.012, s * 0.318);
+        g.add(nav);
+        // Flight deck side panes.
+        const pane1 = new THREE.Mesh(rbox(0.018, 0.010, 0.012, 0.003, 1), metalDark);
+        pane1.position.set(0.263, FY + 0.009, s * 0.024);
+        pane1.rotation.set(0, s * 0.28, 0.34);
+        g.add(pane1);
+      }
+      // Tail cone APU exhaust and a white tail strobe.
+      const apu = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.02, 8), metalDark);
+      apu.rotation.z = Math.PI / 2;
+      apu.position.set(-0.37, FY, 0);
+      g.add(apu);
+      const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), glowMat(3.0, 3.0, 2.7));
+      strobe.position.set(-0.352, FY + 0.218, 0);
+      g.add(strobe);
 
       // Landing gear: nose strut and two main bogies, wheels touching y = 0.
       const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), metalDark);

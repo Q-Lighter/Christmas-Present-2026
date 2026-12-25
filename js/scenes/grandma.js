@@ -857,6 +857,19 @@ export default {
     });
     group.add(tree);
 
+    // Two smaller pines fill the front corners of the square without hiding
+    // the town hall, the couple or the band.
+    group.add(createDetailedPine({
+      height: 0.42, radius: 0.16, tiers: mobile ? 3 : 4,
+      needleMat: boughB, barkMat, coreMat, snowMaterial: snowPlain,
+      mobile, variant: 8, x: -0.58, y: groundAt(-0.58, 0.60) - 0.014, z: 0.60
+    }));
+    group.add(createDetailedPine({
+      height: 0.36, radius: 0.14, tiers: mobile ? 3 : 4,
+      needleMat: boughA, barkMat, coreMat, snowMaterial: snowPlain,
+      mobile, variant: 12, x: 0.34, y: groundAt(0.34, 0.76) - 0.014, z: 0.76
+    }));
+
     const ornamentGeo = new THREE.SphereGeometry(0.013, 8, 6);
     const ornamentCols = [new THREE.Color().setRGB(3.2, 0.75, 0.4), new THREE.Color().setRGB(3.2, 2.0, 0.7), new THREE.Color().setRGB(0.65, 1.5, 2.6), new THREE.Color().setRGB(3.2, 0.9, 0.6)];
     const ornamentCount = mobile ? 20 : 30;

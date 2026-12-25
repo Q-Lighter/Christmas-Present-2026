@@ -787,6 +787,32 @@ export default {
       mobile, seed: 4, x: -0.56, y: groundAt(-0.56, 0.16) - 0.01, z: 0.16
     }));
 
+    // Fuller garden: extra pines and frosted bare trees tucked at the back
+    // corners and along the sides, clear of the cottage front and the path.
+    group.add(createDetailedPine({
+      height: 0.38, radius: 0.145, tiers: mobile ? 3 : 4,
+      needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
+      mobile, variant: 8, x: -0.82, y: pineBase(-0.82, -0.56), z: -0.56
+    }));
+    group.add(createDetailedPine({
+      height: 0.36, radius: 0.14, tiers: mobile ? 3 : 4,
+      needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
+      mobile, variant: 11, x: 0.80, y: pineBase(0.80, -0.50), z: -0.50
+    }));
+    group.add(createDetailedPine({
+      height: 0.30, radius: 0.12, tiers: mobile ? 3 : 4,
+      needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
+      mobile, variant: 14, x: -0.44, y: pineBase(-0.44, -0.62), z: -0.62
+    }));
+    group.add(createFractalTree({
+      height: 0.40, depth: 3, barkMat, snowMaterial: snowPlain,
+      mobile, seed: 9, x: 0.50, y: groundAt(0.50, -0.56) - 0.01, z: -0.56
+    }));
+    group.add(createFractalTree({
+      height: 0.34, depth: 3, barkMat, snowMaterial: snowPlain,
+      mobile, seed: 12, x: -0.82, y: groundAt(-0.82, 0.32) - 0.01, z: 0.32
+    }));
+
     // Warm white lights wound around the big garden pine.
     {
       const tx = -0.68;
@@ -826,7 +852,12 @@ export default {
     for (const [sx, sz, w, h, seed] of [
       [0.44, -0.4, 0.17, 0.12, 1],
       [-0.44, -0.4, 0.16, 0.11, 2],
-      [0.62, 0.18, 0.16, 0.1, 3]
+      [0.62, 0.18, 0.16, 0.1, 3],
+      [0.78, 0.36, 0.16, 0.11, 4],
+      [-0.30, 0.62, 0.17, 0.12, 5],
+      [0.16, 0.64, 0.15, 0.105, 6],
+      [0.60, -0.46, 0.16, 0.11, 7],
+      [-0.38, -0.54, 0.16, 0.11, 8]
     ]) {
       const shrub = createFrostShrub({
         twigMat, snowMaterial: snowPlain, berryMat: berryRed,

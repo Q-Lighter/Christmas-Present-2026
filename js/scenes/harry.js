@@ -776,7 +776,7 @@ export default {
     });
     const barkMat = std(0x4a3122, { roughness: 0.95, envMapIntensity: 0.3 });
     const coreMat = std(0x153326, { roughness: 0.95, envMapIntensity: 0.3 });
-    for (const [px, pz, ph, pr] of [[-0.86, 0.02, 0.44, 0.17], [0.12, -0.9, 0.36, 0.14]]) {
+    for (const [px, pz, ph, pr] of [[-0.86, 0.02, 0.44, 0.17], [0.12, -0.9, 0.36, 0.14], [-0.58, 0.46, 0.34, 0.135], [-0.36, -0.84, 0.30, 0.12]]) {
       group.add(createDetailedPine({
         height: ph, radius: pr, tiers: mobile ? 3 : 4,
         needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
@@ -789,7 +789,7 @@ export default {
       roughness: 0.9, metalness: 0, envMapIntensity: 0.35
     });
     const berryMat = std(0x9c2428, { roughness: 0.5, envMapIntensity: 0.7 });
-    for (const [sx, sz, w, h, seed] of [[-0.38, 0.64, 0.24, 0.16, 1], [-0.14, 0.74, 0.21, 0.14, 2]]) {
+    for (const [sx, sz, w, h, seed] of [[-0.38, 0.64, 0.24, 0.16, 1], [-0.14, 0.74, 0.21, 0.14, 2], [-0.66, 0.34, 0.20, 0.13, 3], [-0.30, 0.80, 0.19, 0.125, 4]]) {
       const shrub = createFrostShrub({ twigMat, snowMaterial: snowPlain, berryMat, width: w, height: h, seed });
       shrub.position.set(sx, groundAt(sx, sz) - 0.008, sz);
       shrub.rotation.y = seed * 0.7;

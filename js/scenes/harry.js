@@ -154,8 +154,9 @@ function makeTowerCabTexture(mobile) {
 /* =====================================================================
  * Globe Three — Harry. A snowy airport inside the globe: a dark runway
  * with glowing edge lights, a lit ATC tower with a pulsing beacon, a
- * curved glass terminal, two A380s boarding at the gates, travellers
- * walking past the windows and Santa's sleigh circling overhead.
+ * curved glass terminal, a huge A380 boarding at the gate, tiny black
+ * travellers (with luggage, backpacks and children on shoulders) walking
+ * past the lit windows, and Santa's sleigh circling overhead.
  * ===================================================================== */
 
 export default {
@@ -713,19 +714,55 @@ export default {
     silLegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(silDots, silLegs);
 
+    // Traveller accessories, all the same pure black: a small rolling case
+    // trailing behind a walker, a backpack bump on the back, and a child
+    // riding on an adult's shoulders with little legs dangling either side.
+    const silCaseGeo = rbox(0.019, 0.025, 0.011, 0.0035, 1);
+    silCaseGeo.translate(0, 0.0125, 0);
+    const silHandleGeo = rbox(0.011, 0.004, 0.004, 0.0015, 1);
+    silHandleGeo.translate(0, 0.028, 0);
+    const silPackGeo = rbox(0.016, 0.021, 0.010, 0.005, 2);
+    const silChildDotGeo = new THREE.SphereGeometry(0.0125, mobile ? 6 : 8, mobile ? 5 : 6);
+    silChildDotGeo.scale(0.85, 1.22, 0.78);
+    const silChildLegGeo = new THREE.CylinderGeometry(0.0042, 0.0035, 0.019, 5);
+    silChildLegGeo.translate(0, -0.0095, 0);
+
     const silPeople = [];
     const silArcStart = TH0 + 0.17;
     const silArcEnd = TH0 + TLEN - 0.17;
+    let caseCount = 0;
+    let packCount = 0;
+    let childCount = 0;
     for (let i = 0; i < SIL_COUNT; i++) {
-      silPeople.push({
+      const person = {
         mid: silArcStart + (i / Math.max(1, SIL_COUNT - 1)) * (silArcEnd - silArcStart) + (silRnd() - 0.5) * 0.03,
         amp: 0.045 + silRnd() * 0.07,
         speed: 0.28 + silRnd() * 0.34,
         phase: silRnd() * TAU,
         stride: 3.1 + silRnd() * 1.3,
         r: SIL_R + (silRnd() - 0.5) * 0.010,
-        scale: 0.86 + silRnd() * 0.28
-      });
+        scale: 0.86 + silRnd() * 0.28,
+        role: i % 4,
+        caseSlot: -1,
+        packSlot: -1,
+        childSlot: -1
+      };
+      // Mix of travellers along the windows: cases, backpacks and children.
+      if (person.role === 0 || person.role === 3) person.caseSlot = caseCount++;
+      else if (person.role === 1) person.packSlot = packCount++;
+      else person.childSlot = childCount++;
+      silPeople.push(person);
+    }
+    const silCases = new THREE.InstancedMesh(silCaseGeo, silMat, Math.max(1, caseCount));
+    const silHandles = new THREE.InstancedMesh(silHandleGeo, silMat, Math.max(1, caseCount));
+    const silPacks = new THREE.InstancedMesh(silPackGeo, silMat, Math.max(1, packCount));
+    const silChildDots = new THREE.InstancedMesh(silChildDotGeo, silMat, Math.max(1, childCount));
+    const silChildLegs = new THREE.InstancedMesh(silChildLegGeo, silMat, Math.max(1, childCount * 2));
+    const silExtras = [silCases, silHandles, silPacks, silChildDots, silChildLegs];
+    for (const extra of silExtras) {
+      extra.frustumCulled = false;
+      extra.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(extra);
     }
 
     const silM = new THREE.Matrix4();
@@ -911,9 +948,58 @@ export default {
         silP.set(x, hipY + 0.015 * p.scale, z);
         silM.compose(silP, silQ, silS);
         silDots.setMatrixAt(i, silM);
+
+        // Helper: place a local offset (forward, up, outward) in walker space.
+        const place = (lx, ly, lz) => silP.set(
+          x + (lx * ch + lz * sh) * p.scale,
+          ly,
+          z + (-lx * sh + lz * ch) * p.scale
+        );
+
+        if (p.caseSlot >= 0) {
+          // Rolling suitcase trailing behind the walker, with a raised handle.
+          const roll = Math.sin(stridePhase) * 0.05;
+          silE.set(0, heading, roll, 'YXZ');
+          silQ.setFromEuler(silE);
+          place(-0.029, termSillY + bob + 0.001, 0.011);
+          silS.setScalar(p.scale * 0.94);
+          silM.compose(silP, silQ, silS);
+          silCases.setMatrixAt(p.caseSlot, silM);
+          silHandles.setMatrixAt(p.caseSlot, silM);
+        }
+
+        if (p.packSlot >= 0) {
+          // Backpack: a rounded bump on the back, against the lit window.
+          silE.set(0, heading, 0, 'YXZ');
+          silQ.setFromEuler(silE);
+          place(-0.002, hipY + 0.021 * p.scale, 0.0135);
+          silS.setScalar(p.scale);
+          silM.compose(silP, silQ, silS);
+          silPacks.setMatrixAt(p.packSlot, silM);
+        }
+
+        if (p.childSlot >= 0) {
+          // Child riding on the adult's shoulders, legs dangling and swinging.
+          const shoulderY = hipY + 0.034 * p.scale;
+          silE.set(0, heading, Math.sin(stridePhase * 0.5) * 0.03, 'YXZ');
+          silQ.setFromEuler(silE);
+          place(0.002, shoulderY + 0.0145 * p.scale, 0.001);
+          silS.setScalar(p.scale * 0.62);
+          silM.compose(silP, silQ, silS);
+          silChildDots.setMatrixAt(p.childSlot, silM);
+          for (const side of [-1, 1]) {
+            silE.set(side * 0.42, heading, side * Math.sin(stridePhase * 0.5) * 0.16, 'YXZ');
+            silQ.setFromEuler(silE);
+            place(0.004, shoulderY + 0.002 * p.scale, side * 0.0105);
+            silS.setScalar(p.scale * 0.95);
+            silM.compose(silP, silQ, silS);
+            silChildLegs.setMatrixAt(p.childSlot * 2 + (side > 0 ? 1 : 0), silM);
+          }
+        }
       }
       silDots.instanceMatrix.needsUpdate = true;
       silLegs.instanceMatrix.needsUpdate = true;
+      for (const extra of silExtras) extra.instanceMatrix.needsUpdate = true;
     }
 
     /* ---------------- Merge static meshes ---------------- */

@@ -194,15 +194,13 @@ export default {
     /* ---------------- Snow basin filling the globe ---------------- */
 
     const footprints = [
-      { x: 0.68, z: -0.44, r: 0.24, s: 0.42 },  // cottage front
-      { x: 0.82, z: -0.54, r: 0.2, s: 0.36 },   // cottage back-right
-      { x: 0.5, z: -0.64, r: 0.18, s: 0.34 },
-      { x: 0.36, z: -0.72, r: 0.13, s: 0.3 },
-      { x: -0.72, z: -0.2, r: 0.16, s: 0.42 },  // big pine
-      { x: 0.7, z: 0.3, r: 0.12, s: 0.4 },      // small pine
-      { x: -0.3, z: -0.6, r: 0.1, s: 0.34 },    // bare tree
-      { x: -0.34, z: 0.4, r: 0.1, s: 0.36 },    // snowman
-      { x: -0.62, z: 0.09, r: 0.07, s: 0.3 }    // fence
+      { x: 0.0, z: -0.52, r: 0.34, s: 0.44 },   // centred cottage front
+      { x: 0.0, z: -0.36, r: 0.26, s: 0.36 },   // path in front of door
+      { x: -0.68, z: -0.15, r: 0.18, s: 0.42 }, // big pine
+      { x: 0.64, z: -0.12, r: 0.13, s: 0.4 },   // small pine
+      { x: -0.56, z: 0.16, r: 0.1, s: 0.34 },   // bare tree
+      { x: 0.36, z: 0.34, r: 0.11, s: 0.36 },   // snowman
+      { x: -0.74, z: 0.4, r: 0.08, s: 0.3 }     // fence
     ];
     const basin = createSnowBasin({
       radius: 1.16,
@@ -218,14 +216,19 @@ export default {
 
     /* ---------------- Cottage layout constants ---------------- */
 
-    // The cottage curves against the back-right glass. The front facade is a
-    // vertical cylinder arc (r = FRONT_R) and the back wall follows the glass
-    // sphere at every height, so there is no gap behind it.
-    const COT = { angle: 2.38, arc: 0.72, rFront: 0.8, wallTop: 0.4, gable: 0.185, rSafe: 1.13 };
+    // The cottage sits centred at the back of the globe and is large: the
+    // front facade is a wide vertical cylinder arc (r = rFront) that fills
+    // the middle of the view, and the back wall follows the glass sphere at
+    // every height, so there is no gap behind it.
+    const COT = { angle: Math.PI, arc: 1.3, rFront: 0.55, wallTop: 0.5, gable: 0.26, rSafe: 1.13 };
     const halfArc = COT.arc * 0.5;
+    const RF = COT.rFront;
+    // Facade-relative radius: the cottage parts were first built around a
+    // facade at radius 0.8, so F() moves them onto the new, closer facade.
+    const F = (v) => RF + (v - 0.8);
     const COT_SCALE = 0.125; // 1 metre = 0.125 globe units (door 2 m = 0.25)
-    const gx = Math.sin(COT.angle) * 0.76;
-    const gz = Math.cos(COT.angle) * 0.76;
+    const gx = Math.sin(COT.angle) * RF;
+    const gz = Math.cos(COT.angle) * RF;
     const baseY = groundAt(gx, gz) - 0.045;
 
     const cot = new THREE.Group();
@@ -323,7 +326,7 @@ export default {
       brickMat
     ));
     // Timber bands between the two window rows and under the eave.
-    for (const [y0, y1] of [[0.312, 0.33], [COT.wallTop - 0.02, COT.wallTop + 0.004]]) {
+    for (const [y0, y1] of [[0.375, 0.393], [COT.wallTop - 0.02, COT.wallTop + 0.004]]) {
       cot.add(new THREE.Mesh(
         strip({
           point: (a, v) => pt(a, COT.rFront - 0.013, y0 + v * (y1 - y0)),
@@ -442,61 +445,61 @@ export default {
       const yc = yBottom + h * 0.5;
       // Frame border behind the pane.
       const frame = new THREE.Mesh(rbox(w + framePad, h + framePad, 0.014, 0.006, 2), frameMat);
-      frame.position.copy(rAt(a, 0.794, yc));
+      frame.position.copy(rAt(a, F(0.794), yc));
       frame.rotation.y = a;
       cot.add(frame);
       // Glowing pane.
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), windowMat);
-      pane.position.copy(rAt(a, 0.786, yc));
+      pane.position.copy(rAt(a, F(0.786), yc));
       pane.rotation.y = a + Math.PI;
       cot.add(pane);
       // Muntin bars in front of the pane.
       const mv = new THREE.Mesh(rbox(0.006, h, 0.008, 0.002, 1), frameMat);
-      mv.position.copy(rAt(a, 0.782, yc));
+      mv.position.copy(rAt(a, F(0.782), yc));
       mv.rotation.y = a;
       cot.add(mv);
       for (let r = 1; r < rowsPaned; r++) {
         const mh = new THREE.Mesh(rbox(w, 0.006, 0.008, 0.002, 1), frameMat);
-        mh.position.copy(rAt(a, 0.782, yBottom + (h * r) / rowsPaned));
+        mh.position.copy(rAt(a, F(0.782), yBottom + (h * r) / rowsPaned));
         mh.rotation.y = a;
         cot.add(mh);
       }
       // Sill and snow on it.
       const sill = new THREE.Mesh(rbox(w + 0.05, 0.014, 0.036, 0.005, 1), frameMat);
-      sill.position.copy(rAt(a, 0.787, yBottom - 0.018));
+      sill.position.copy(rAt(a, F(0.787), yBottom - 0.018));
       sill.rotation.y = a;
       cot.add(sill);
       const sillSnow = new THREE.Mesh(new THREE.SphereGeometry(w * 0.52, 8, 5), snowPlain);
       sillSnow.scale.set(1.0, 0.3, 0.45);
-      sillSnow.position.copy(rAt(a, 0.775, yBottom - 0.008));
+      sillSnow.position.copy(rAt(a, F(0.775), yBottom - 0.008));
       sillSnow.rotation.y = a;
       cot.add(sillSnow);
       if (shutters) {
-        const da = (w * 0.5 + 0.024) / 0.8;
+        const da = (w * 0.5 + 0.024) / F(0.8);
         for (const side of [-1, 1]) {
           const aS = a + side * da;
           const shutter = new THREE.Mesh(rbox(0.022, h + 0.02, 0.008, 0.003, 1), shutterGreen);
-          shutter.position.copy(rAt(aS, 0.795, yc));
+          shutter.position.copy(rAt(aS, F(0.795), yc));
           shutter.rotation.y = aS + side * 0.14;
           cot.add(shutter);
         }
       }
       if (box) {
         const planter = new THREE.Mesh(rbox(w + 0.024, 0.034, 0.038, 0.008, 1), boxGreen);
-        planter.position.copy(rAt(a, 0.774, yBottom - 0.036));
+        planter.position.copy(rAt(a, F(0.774), yBottom - 0.036));
         planter.rotation.y = a;
         cot.add(planter);
         for (let i = 0; i < 4; i++) {
-          const da = ((i - 1.5) / 4) * (w * 0.92 / 0.79);
+          const da = ((i - 1.5) / 4) * (w * 0.92 / F(0.79));
           const t = (i + 0.5) / 4;
           const aB = a + da;
           const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.017, 7, 5), i % 2 ? wreathGreen : boxGreen);
           tuft.scale.set(1.2, 1.0, 0.9);
-          tuft.position.copy(rAt(aB, 0.766, yBottom - 0.018 + (i % 2) * 0.004));
+          tuft.position.copy(rAt(aB, F(0.766), yBottom - 0.018 + (i % 2) * 0.004));
           cot.add(tuft);
           if (i % 2 === 0) {
             const berry = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 6, 5), berryRed);
-            berry.position.copy(rAt(aB + 0.008, 0.757, yBottom - 0.01));
+            berry.position.copy(rAt(aB + 0.008, F(0.757), yBottom - 0.01));
             cot.add(berry);
           }
           void t;
@@ -505,8 +508,8 @@ export default {
     }
 
     // Four tall ground-floor windows: the lit stages for the silhouettes.
-    const WIN = { bottom: 0.062, height: 0.248, width: 0.096 };
-    const windowUs = [0.1, 0.3, 0.7, 0.9];
+    const WIN = { bottom: 0.06, height: 0.3, width: 0.105 };
+    const windowUs = [0.105, 0.32, 0.68, 0.895];
     windowUs.forEach((u, i) => {
       addWindow({
         a: aOfU(u), yBottom: WIN.bottom, w: WIN.width, h: WIN.height,
@@ -514,17 +517,17 @@ export default {
       });
     });
     // Two small upper windows tucked under the eaves.
-    for (const u of [0.3, 0.7]) {
+    for (const u of [0.32, 0.68]) {
       addWindow({
-        a: aOfU(u), yBottom: 0.338, w: 0.07, h: 0.05,
+        a: aOfU(u), yBottom: 0.408, w: 0.085, h: 0.06,
         colsPaned: 2, rowsPaned: 2, shutters: false, framePad: 0.02
       });
     }
     // One small lit window in the visible gable end.
     {
       const a = -halfArc;
-      const rG = 0.925;
-      const yG = 0.478;
+      const rG = RF + (rBack(0.3) - RF) * 0.45;
+      const yG = 0.56;
       const gableWin = new THREE.Group();
       gableWin.position.copy(rAt(a, rG, yG));
       gableWin.rotation.y = Math.atan2(-Math.cos(a), Math.sin(a));
@@ -549,82 +552,82 @@ export default {
     const doorTop = 0.308;
     {
       const door = new THREE.Mesh(rbox(doorW, doorTop - doorBottom, 0.018, 0.01, 2), doorRed);
-      door.position.copy(rAt(0, 0.788, (doorBottom + doorTop) * 0.5));
+      door.position.copy(rAt(0, F(0.788), (doorBottom + doorTop) * 0.5));
       cot.add(door);
       for (const [py, ph] of [[0.115, 0.105], [0.235, 0.115]]) {
         const panel = new THREE.Mesh(rbox(doorW - 0.04, ph, 0.006, 0.004, 1), doorRedDark);
-        panel.position.copy(rAt(0, 0.778, py));
+        panel.position.copy(rAt(0, F(0.778), py));
         cot.add(panel);
       }
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 6), brassMat);
-      knob.position.copy(rAt(0.042, 0.776, 0.172));
+      knob.position.copy(rAt(0.042, F(0.776), 0.172));
       cot.add(knob);
       // Timber door frame and lintel.
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(rbox(0.022, 0.29, 0.024, 0.005, 1), timberMat);
-        const aP = side * ((doorW * 0.5 + 0.012) / 0.79);
-        post.position.copy(rAt(aP, 0.792, 0.188));
+        const aP = side * ((doorW * 0.5 + 0.012) / F(0.79));
+        post.position.copy(rAt(aP, F(0.792), 0.188));
         post.rotation.y = aP;
         cot.add(post);
       }
       const lintel = new THREE.Mesh(rbox(0.17, 0.026, 0.03, 0.006, 1), timberMat);
-      lintel.position.copy(rAt(0, 0.792, 0.322));
+      lintel.position.copy(rAt(0, F(0.792), 0.322));
       lintel.rotation.y = 0;
       cot.add(lintel);
 
       // Brick step, with snow piled either side.
       const step = new THREE.Mesh(rbox(0.16, 0.04, 0.085, 0.012, 2), brickMat);
-      step.position.copy(rAt(0, 0.745, 0.022));
+      step.position.copy(rAt(0, F(0.745), 0.022));
       cot.add(step);
       for (const side of [-1, 1]) {
         const drift = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), snowPlain);
         drift.scale.set(1.0, 0.5, 0.7);
-        drift.position.copy(rAt(side * 0.095, 0.76, 0.045));
+        drift.position.copy(rAt(side * 0.095, F(0.76), 0.045));
         cot.add(drift);
       }
 
       // Wreath: thick greenery ring with red baubles and a tartan bow.
       const wy = 0.216;
       const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0115, 8, 22), wreathGreen);
-      wreath.position.copy(rAt(0, 0.774, wy));
+      wreath.position.copy(rAt(0, F(0.774), wy));
       cot.add(wreath);
       const wreathInner = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.007, 6, 18), boxGreen);
-      wreathInner.position.copy(rAt(0, 0.768, wy));
+      wreathInner.position.copy(rAt(0, F(0.768), wy));
       cot.add(wreathInner);
       for (let i = 0; i < 4; i++) {
         const phi = 0.6 + i * 1.45;
         const bauble = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 7, 5), baubleRed);
-        bauble.position.set(Math.cos(phi) * 0.031, wy + Math.sin(phi) * 0.031, 0.764);
+        bauble.position.set(Math.cos(phi) * 0.031, wy + Math.sin(phi) * 0.031, F(0.764));
         cot.add(bauble);
         // Tiny warm white bulbs nestled into the wreath.
         const phiB = phi + 0.72;
-        addCotBulb(new THREE.Vector3(Math.cos(phiB) * 0.033, wy + Math.sin(phiB) * 0.033, 0.762), 0.7);
+        addCotBulb(new THREE.Vector3(Math.cos(phiB) * 0.033, wy + Math.sin(phiB) * 0.033, F(0.762)), 0.7);
       }
       // Tartan bow (two loops, knot and tails) at the foot of the wreath.
       for (const side of [-1, 1]) {
         const loop = new THREE.Mesh(rbox(0.026, 0.015, 0.008, 0.005, 2), tartanMat);
-        loop.position.set(side * 0.016, wy - 0.042, 0.766);
+        loop.position.set(side * 0.016, wy - 0.042, F(0.766));
         loop.rotation.z = side * 0.45;
         cot.add(loop);
         const tail = new THREE.Mesh(rbox(0.012, 0.04, 0.005, 0.002, 1), tartanMat);
-        tail.position.set(side * 0.012, wy - 0.068, 0.764);
+        tail.position.set(side * 0.012, wy - 0.068, F(0.764));
         tail.rotation.z = side * 0.22;
         cot.add(tail);
       }
       const knot = new THREE.Mesh(new THREE.SphereGeometry(0.009, 7, 5), tartanMat);
-      knot.position.set(0, wy - 0.043, 0.769);
+      knot.position.set(0, wy - 0.043, F(0.769));
       cot.add(knot);
 
       // Greenery garland swagged around the door frame.
       const garlandMat = wreathGreen;
-      const leftPts = [rAt(-0.108, 0.778, 0.06), rAt(-0.11, 0.776, 0.19), rAt(-0.106, 0.778, 0.305)];
+      const leftPts = [rAt(-0.108, F(0.778), 0.06), rAt(-0.11, F(0.776), 0.19), rAt(-0.106, F(0.778), 0.305)];
       const rightPts = leftPts.map((p) => new THREE.Vector3(-p.x, p.y, p.z));
       const topPts = [
-        rAt(-0.112, 0.778, 0.305),
-        rAt(-0.06, 0.774, 0.334),
-        rAt(0, 0.772, 0.34),
-        rAt(0.06, 0.774, 0.334),
-        rAt(0.112, 0.778, 0.305)
+        rAt(-0.112, F(0.778), 0.305),
+        rAt(-0.06, F(0.774), 0.334),
+        rAt(0, F(0.772), 0.34),
+        rAt(0.06, F(0.774), 0.334),
+        rAt(0.112, F(0.778), 0.305)
       ];
       cot.add(tubeAlong(leftPts, 0.014, garlandMat, 10, 6));
       cot.add(tubeAlong(rightPts, 0.014, garlandMat, 10, 6));
@@ -634,29 +637,29 @@ export default {
         const t = (i + 0.5) / 5;
         const phi = -0.112 + t * 0.224;
         const topY = 0.336 - Math.abs(t - 0.5) * 0.05;
-        addCotBulb(rAt(phi, 0.762, topY), 0.8);
+        addCotBulb(rAt(phi, F(0.762), topY), F(0.8));
       }
       // And down both side swags.
       for (const side of [-1, 1]) {
         for (const yy of [0.13, 0.22, 0.29]) {
-          addCotBulb(rAt(side * 0.112, 0.762, yy), 0.75);
+          addCotBulb(rAt(side * 0.112, F(0.762), yy), 0.75);
         }
       }
       for (const [aX, yY] of [[-0.11, 0.12], [0.11, 0.12], [-0.08, 0.33], [0.08, 0.33]]) {
         const orb = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), baubleRed);
-        const p = rAt(aX, 0.764, yY);
+        const p = rAt(aX, F(0.764), yY);
         orb.position.set(p.x, p.y, p.z);
         cot.add(orb);
       }
       // Tartan bow on the top of the garland.
       for (const side of [-1, 1]) {
         const loop = new THREE.Mesh(rbox(0.032, 0.018, 0.009, 0.006, 2), tartanMat);
-        loop.position.copy(rAt(side * 0.026, 0.754, 0.346));
+        loop.position.copy(rAt(side * 0.026, F(0.754), 0.346));
         loop.rotation.z = side * 0.5;
         cot.add(loop);
       }
       const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 7, 5), tartanMat);
-      bowKnot.position.copy(rAt(0, 0.753, 0.35));
+      bowKnot.position.copy(rAt(0, F(0.753), 0.35));
       cot.add(bowKnot);
     }
 
@@ -698,9 +701,10 @@ export default {
         toneMapped: false
       });
       if (glowTexture) {
-        const spill = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.55), spillMat);
+        const spill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.6), spillMat);
         spill.rotation.x = -Math.PI / 2;
-        spill.position.set(Math.sin(COT.angle) * 0.62, groundAt(Math.sin(COT.angle) * 0.62, Math.cos(COT.angle) * 0.62) + 0.014, Math.cos(COT.angle) * 0.62);
+        const sr = RF - 0.11;
+        spill.position.set(Math.sin(COT.angle) * sr, groundAt(Math.sin(COT.angle) * sr, Math.cos(COT.angle) * sr) + 0.014, Math.cos(COT.angle) * sr);
         spill.renderOrder = 3;
         group.add(spill);
       }
@@ -708,58 +712,58 @@ export default {
     // Window halos (warm, soft) in front of the ground-floor windows.
     for (const u of windowUs) {
       const a = COT.angle + aOfU(u);
-      const rr = 0.68;
-      addHalo(Math.sin(a) * rr, baseY + 0.19, Math.cos(a) * rr, 0.95, 0.6, 0.3);
+      const rr = RF - 0.16;
+      addHalo(Math.sin(a) * rr, baseY + 0.22, Math.cos(a) * rr, 0.95, 0.6, 0.3);
     }
 
     /* ---------------- Natural trees ---------------- */
 
     const pineBase = (x, z) => groundAt(x, z) - 0.014;
     group.add(createDetailedPine({
-      height: 0.6, radius: 0.21, tiers: mobile ? 4 : 5,
+      height: 0.64, radius: 0.22, tiers: mobile ? 4 : 5,
       needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
-      mobile, variant: 3, x: -0.72, y: pineBase(-0.72, -0.2), z: -0.2
+      mobile, variant: 3, x: -0.68, y: pineBase(-0.68, -0.15), z: -0.15
     }));
     group.add(createDetailedPine({
-      height: 0.44, radius: 0.16, tiers: mobile ? 3 : 4,
+      height: 0.48, radius: 0.17, tiers: mobile ? 3 : 4,
       needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
-      mobile, variant: 6, x: 0.7, y: pineBase(0.7, 0.3), z: 0.3
+      mobile, variant: 6, x: 0.64, y: pineBase(0.64, -0.12), z: -0.12
     }));
     group.add(createFractalTree({
-      height: 0.42, depth: 3, barkMat, snowMaterial: snowPlain,
-      mobile, seed: 4, x: -0.3, y: groundAt(-0.3, -0.6) - 0.01, z: -0.6
+      height: 0.44, depth: 3, barkMat, snowMaterial: snowPlain,
+      mobile, seed: 4, x: -0.56, y: groundAt(-0.56, 0.16) - 0.01, z: 0.16
     }));
 
     // Warm white lights wound around the big garden pine.
     {
-      const tx = -0.72;
-      const tz = -0.2;
+      const tx = -0.68;
+      const tz = -0.15;
       const ty = groundAt(tx, tz);
       const count = mobile ? 14 : 20;
       for (let i = 0; i < count; i++) {
         const t = i / (count - 1);
-        const yy = 0.16 + t * 0.38;
-        const rr = 0.2 * (1 - t * 0.82) + 0.015;
+        const yy = 0.17 + t * 0.41;
+        const rr = 0.21 * (1 - t * 0.82) + 0.015;
         const a = t * 10.5 + 0.6;
         addBulb(tx + Math.cos(a) * rr, ty + yy, tz + Math.sin(a) * rr, 0.85);
       }
-      addHalo(tx, ty + 0.34, tz, 0.55, 0.35, 0.16);
+      addHalo(tx, ty + 0.36, tz, 0.55, 0.35, 0.16);
       // Small pine: a few warm white bulbs.
-      const sx = 0.7;
-      const sz = 0.3;
+      const sx = 0.64;
+      const sz = -0.12;
       const sy = groundAt(sx, sz);
       for (let i = 0; i < 6; i++) {
         const t = i / 5;
-        const yy = 0.13 + t * 0.24;
-        const rr = 0.145 * (1 - t * 0.8) + 0.012;
+        const yy = 0.14 + t * 0.27;
+        const rr = 0.155 * (1 - t * 0.8) + 0.012;
         const a = t * 6.8 + 1.3;
         addBulb(sx + Math.cos(a) * rr, sy + yy, sz + Math.sin(a) * rr, 0.72);
       }
       // A few lights caught in the frosted bare tree.
-      const bx = -0.3;
-      const bz = -0.6;
+      const bx = -0.56;
+      const bz = 0.16;
       const by = groundAt(bx, bz);
-      for (const [dx, dy, dz] of [[0.11, 0.2, 0.05], [-0.09, 0.26, -0.04], [0.03, 0.33, 0.08], [-0.04, 0.16, 0.09]]) {
+      for (const [dx, dy, dz] of [[0.11, 0.21, 0.05], [-0.09, 0.27, -0.04], [0.03, 0.35, 0.08], [-0.04, 0.17, 0.09]]) {
         addBulb(bx + dx, by + dy, bz + dz, 0.7);
       }
     }
@@ -767,9 +771,9 @@ export default {
     /* ---------------- Holly shrubs with red berries ---------------- */
 
     for (const [sx, sz, w, h, seed] of [
-      [0.61, -0.31, 0.17, 0.12, 1],
-      [0.33, -0.66, 0.16, 0.11, 2],
-      [-0.6, 0.22, 0.16, 0.1, 3]
+      [0.44, -0.4, 0.17, 0.12, 1],
+      [-0.44, -0.4, 0.16, 0.11, 2],
+      [0.62, 0.18, 0.16, 0.1, 3]
     ]) {
       const shrub = createFrostShrub({
         twigMat, snowMaterial: snowPlain, berryMat: berryRed,
@@ -782,7 +786,7 @@ export default {
 
     /* ---------------- Picket fence with a lantern on the left ---------------- */
 
-    const FENCE = { a0: -1.22, a1: -0.68, r: 0.9 };
+    const FENCE = { a0: -1.28, a1: -0.76, r: 0.86 };
     {
       const postCount = 2;
       const pickets = 11;
@@ -886,12 +890,13 @@ export default {
 
     {
       const pathPts = [
-        [0.45, -0.4], [0.38, -0.26], [0.29, -0.12], [0.19, 0.02], [0.09, 0.15], [0.0, 0.27]
+        [0.0, 0.46], [0.045, 0.35], [-0.03, 0.23], [0.03, 0.11],
+        [-0.025, -0.02], [0.025, -0.15], [-0.015, -0.28], [0.0, -0.4]
       ];
       pathPts.forEach(([x, z], i) => {
-        const stone = new THREE.Mesh(rbox(0.105, 0.014, 0.072, 0.018, 2), flagMat);
+        const stone = new THREE.Mesh(rbox(0.11, 0.014, 0.075, 0.018, 2), flagMat);
         stone.position.set(x, groundAt(x, z) + 0.004, z);
-        stone.rotation.y = 0.5 + i * 0.12;
+        stone.rotation.y = 0.12 + i * 0.09;
         group.add(stone);
         const snowPatch = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 5), snowPlain);
         snowPatch.scale.set(1.3, 0.28, 0.75);
@@ -904,10 +909,10 @@ export default {
 
     const snowman = new THREE.Group();
     {
-      const SN = { x: -0.34, z: 0.4 };
+      const SN = { x: 0.36, z: 0.34 };
       const sy = groundAt(SN.x, SN.z) - 0.006;
       snowman.position.set(SN.x, sy, SN.z);
-      snowman.rotation.y = 0.12;
+      snowman.rotation.y = 0.05;
       group.add(snowman);
 
       // Three snowballs (static body).
@@ -1060,9 +1065,9 @@ export default {
     // young man 5'11" = 1.80 m -> 0.225.
     const walkerSpecs = [
       // Woman crosses the two left windows; man and teenage boy the right pair.
-      { label: 'woman', H: 1.6 * COT_SCALE, midU: 0.2, ampU: 0.165, speed: 0.5, phase: 0.4, rW: 0.76 },
-      { label: 'man', H: 1.8 * COT_SCALE, midU: 0.8, ampU: 0.165, speed: 0.42, phase: 1.3, rW: 0.75 },
-      { label: 'teen', H: 1.75 * COT_SCALE, midU: 0.8, ampU: 0.165, speed: 0.47, phase: 3.9, rW: 0.766 }
+      { label: 'woman', H: 1.6 * COT_SCALE, midU: 0.215, ampU: 0.16, speed: 0.5, phase: 0.4, rW: RF - 0.03 },
+      { label: 'man', H: 1.8 * COT_SCALE, midU: 0.785, ampU: 0.16, speed: 0.42, phase: 1.3, rW: RF - 0.035 },
+      { label: 'teen', H: 1.75 * COT_SCALE, midU: 0.785, ampU: 0.16, speed: 0.47, phase: 3.9, rW: RF - 0.024 }
     ];
     const walkers = [];
     const feetY = baseY + WIN.bottom + 0.004;

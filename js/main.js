@@ -421,6 +421,8 @@ function frame(now) {
   // Light the cabin: the room behind is baked, but its fire and the live
   // table candles still flicker.
   lights.update(elapsed);
+  // The cool globe light breathes gently, so the glass and snow shimmer.
+  lights.globe.intensity *= 0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4);
   table.update(elapsed);
   if (fireOverlay) {
     fireOverlay.material.opacity =
@@ -526,7 +528,9 @@ async function init() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Desktop gets soft (percentage-closer filtered) shadows; phones bake
+    // their shadows into the backdrop and keep the cheaper map type.
+    renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.autoClear = true;
 
     quality.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());

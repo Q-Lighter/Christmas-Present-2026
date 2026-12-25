@@ -96,14 +96,18 @@ export function createRoom({ mats, quality = {} }) {
 
   /* ---------------- Cabin shell ---------------- */
 
+  // The wall, floor and logs run far wider than the 9:16 portrait frame so
+  // the blurred room on wide screens continues into the sides instead of
+  // ending in dark bands.
+  const WALL_W = 44;
   const chinking = new THREE.Mesh(
-    new THREE.PlaneGeometry(12.8, 7.2),
+    new THREE.PlaneGeometry(WALL_W + 0.1, 7.2),
     mats.plaster
   );
   chinking.position.set(0, 3.45, BACK_Z - 0.26);
   group.add(chinking);
 
-  const logGeometry = new THREE.CylinderGeometry(0.33, 0.33, 12.7, 28, 1, false);
+  const logGeometry = new THREE.CylinderGeometry(0.33, 0.33, WALL_W, 28, 1, false);
   logGeometry.rotateZ(Math.PI / 2);
 
   let row = 0;
@@ -115,20 +119,22 @@ export function createRoom({ mats, quality = {} }) {
     group.add(log);
   }
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mats.floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(WALL_W + 4, 26), mats.floor);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, -0.015, -3.0);
+  floor.position.set(0, -0.015, -1.5);
   floor.receiveShadow = true;
   group.add(floor);
 
   // Upright posts and a heavy cross beam frame the top corners.
   for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(rbox(0.38, 6.8, 0.42, 0.05, 3), mats.beam);
-    post.position.set(side * 3.06, 3.4, -7.4);
-    post.receiveShadow = true;
-    group.add(post);
+    for (const px of [3.06, 12.4, 21.4]) {
+      const post = new THREE.Mesh(rbox(0.38, 6.8, 0.42, 0.05, 3), mats.beam);
+      post.position.set(side * px, 3.4, -7.4);
+      post.receiveShadow = true;
+      group.add(post);
+    }
   }
-  const crossBeam = new THREE.Mesh(rbox(7.2, 0.38, 0.46, 0.055, 3), mats.beam);
+  const crossBeam = new THREE.Mesh(rbox(WALL_W, 0.38, 0.46, 0.055, 3), mats.beam);
   crossBeam.position.set(0, 5.9, -7.36);
   group.add(crossBeam);
 
@@ -262,7 +268,7 @@ export function createRoom({ mats, quality = {} }) {
   group.add(keystone);
 
   // Long mantel shelf, with corbels beneath.
-  const mantel = new THREE.Mesh(rbox(6.46, 0.2, 0.62, 0.055, 4), mats.beam);
+  const mantel = new THREE.Mesh(rbox(24, 0.2, 0.62, 0.055, 4), mats.beam);
   mantel.position.set(0.02, 2.95, -7.16);
   mantel.castShadow = true;
   mantel.receiveShadow = true;
@@ -361,23 +367,16 @@ export function createRoom({ mats, quality = {} }) {
 
   /* ---------------- Garland along the mantel ---------------- */
 
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-3.1, 3.03, -6.93),
-    new THREE.Vector3(-2.5, 3.0, -6.92),
-    new THREE.Vector3(-1.9, 3.07, -6.92),
-    new THREE.Vector3(-1.28, 2.985, -6.92),
-    new THREE.Vector3(-0.64, 3.095, -6.92),
-    new THREE.Vector3(0, 3.025, -6.92),
-    new THREE.Vector3(0.64, 3.095, -6.92),
-    new THREE.Vector3(1.28, 2.985, -6.92),
-    new THREE.Vector3(1.9, 3.07, -6.92),
-    new THREE.Vector3(2.5, 3.0, -6.92),
-    new THREE.Vector3(3.1, 3.03, -6.93)
-  ]);
+  const garlandPts = [];
+  for (let i = 0; i <= 30; i++) {
+    const x = -11.6 + (i / 30) * 23.2;
+    garlandPts.push(new THREE.Vector3(x, 3.02 + 0.06 * Math.sin(i * 1.9 + 0.4), -6.92));
+  }
+  const curve = new THREE.CatmullRomCurve3(garlandPts);
 
   const needleGeo = new THREE.ConeGeometry(0.05, 0.34, 5);
   needleGeo.translate(0, 0.17, 0);
-  const garlandCount = mobile ? 180 : 290;
+  const garlandCount = mobile ? 260 : 760;
   const garland = new THREE.InstancedMesh(needleGeo, mats.pine, garlandCount);
   const up = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3();
@@ -402,9 +401,10 @@ export function createRoom({ mats, quality = {} }) {
   group.add(garland);
 
   // Pinecones.
-  const garlandCones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.06, 1), mats.pinecone, 12);
-  for (let i = 0; i < 12; i++) {
-    const p = curve.getPointAt((i + 0.5) / 12);
+  const CONE_COUNT = 44;
+  const garlandCones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.06, 1), mats.pinecone, CONE_COUNT);
+  for (let i = 0; i < CONE_COUNT; i++) {
+    const p = curve.getPointAt((i + 0.5) / CONE_COUNT);
     dummy.position.set(p.x + (random() - 0.5) * 0.34, p.y - 0.02 + (random() - 0.5) * 0.12, -6.84 + random() * 0.06);
     dummy.quaternion.setFromEuler(new THREE.Euler(random() * 2, random() * 3, random() * 2));
     const s = 0.7 + random() * 0.55;
@@ -416,8 +416,9 @@ export function createRoom({ mats, quality = {} }) {
   group.add(garlandCones);
 
   // Red berries.
-  const garlandBerries = new THREE.InstancedMesh(new THREE.SphereGeometry(0.032, 10, 8), mats.berryRed, 28);
-  for (let i = 0; i < 28; i++) {
+  const BERRY_COUNT = 84;
+  const garlandBerries = new THREE.InstancedMesh(new THREE.SphereGeometry(0.032, 10, 8), mats.berryRed, BERRY_COUNT);
+  for (let i = 0; i < BERRY_COUNT; i++) {
     const p = curve.getPointAt(random());
     dummy.position.set(p.x + (random() - 0.5) * 0.36, p.y + (random() - 0.5) * 0.2, -6.83 + random() * 0.08);
     dummy.quaternion.identity();
@@ -429,7 +430,7 @@ export function createRoom({ mats, quality = {} }) {
   group.add(garlandBerries);
 
   // Tiny warm fairy lights.
-  const fairyCount = mobile ? 22 : 30;
+  const fairyCount = mobile ? 48 : 70;
   const fairyLights = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.027, 9, 7),
     new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
@@ -547,6 +548,14 @@ export function createRoom({ mats, quality = {} }) {
   wreath.add(bow);
   group.add(wreath);
 
+  // Side wreaths for the wide-screen room (seen only in the blurred backdrop).
+  for (const [wx, wy, ws] of [[-7.4, 4.25, 1.12], [8.3, 4.25, 1.16], [-13.6, 4.2, 1.0], [14.4, 4.2, 1.0]]) {
+    const sideWreath = wreath.clone();
+    sideWreath.position.set(wx, wy, -7.2);
+    sideWreath.scale.setScalar(ws);
+    group.add(sideWreath);
+  }
+
   /* ---------------- Stockings on the mantel ---------------- */
 
   const stockingRed = buildStocking(mats, mats.velvetRed, mats.velvetCream);
@@ -655,6 +664,76 @@ export function createRoom({ mats, quality = {} }) {
   }
 
   group.add(tree);
+
+  // More snow-dusted trees fill the room on the far left and right.
+  for (const [tx, tz, ts, ry] of [[-6.9, -6.2, 1.24, 0.9], [8.7, -6.3, 1.38, 2.1], [-13.4, -6.4, 1.55, 3.7], [15.1, -6.4, 1.5, 5.0]]) {
+    const extra = tree.clone();
+    extra.position.set(tx, 0, tz);
+    extra.scale.setScalar(ts);
+    extra.rotation.y = ry;
+    group.add(extra);
+  }
+
+  // Extra stockings spread along the long mantel so the wide sides have
+  // festive detail to blur, not empty wall.
+  for (const [sx, kind, flip] of [[-6.6, 0, 1], [6.2, 1, -1], [-10.1, 1, 1], [10.8, 0, -1], [-14.2, 0, 1], [15.0, 1, -1]]) {
+    const sock = (kind === 0 ? stockingRed : stockingCream).clone();
+    sock.position.set(sx, 2.94, -6.88);
+    sock.rotation.z = 0.03 * flip;
+    sock.scale.x = flip;
+    group.add(sock);
+  }
+
+  /* ---------------- Wide-side dressing: warm lit windows and fill lights ---------------- */
+
+  for (const [wx, wy, ww, wh] of [[-7.5, 4.25, 1.9, 2.2], [8.2, 4.25, 1.9, 2.2], [-11.2, 4.25, 1.9, 2.2], [11.9, 4.25, 1.9, 2.2], [-14.6, 4.2, 1.9, 2.2], [15.3, 4.2, 1.9, 2.2]]) {
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(ww, wh),
+      new THREE.MeshBasicMaterial({
+        map: mats.textures.dawnMap,
+        color: new THREE.Color().setRGB(1.22, 1.08, 0.98),
+        fog: false,
+        toneMapped: false
+      })
+    );
+    glow.position.set(wx, wy, -7.57);
+    group.add(glow);
+
+    const frameZ = -7.44;
+    const frameDepth = 0.26;
+    const bars = [
+      [ww + 0.3, 0.15, frameDepth, wx, wy + wh / 2 + 0.075, frameZ],
+      [ww + 0.3, 0.15, frameDepth, wx, wy - wh / 2 - 0.075, frameZ],
+      [0.15, wh + 0.02, frameDepth, wx - ww / 2 - 0.075, wy, frameZ],
+      [0.15, wh + 0.02, frameDepth, wx + ww / 2 + 0.075, wy, frameZ],
+      [0.06, wh, 0.085, wx, wy, frameZ + 0.05],
+      [ww, 0.06, 0.085, wx, wy, frameZ + 0.05]
+    ];
+    for (const [bw, bh, bd, bx, by, bz] of bars) {
+      const bar = new THREE.Mesh(rbox(bw, bh, bd, 0.04, 3), mats.beam);
+      bar.position.set(bx, by, bz);
+      group.add(bar);
+    }
+    const sideSill = new THREE.Mesh(rbox(ww + 0.5, 0.11, 0.44, 0.04, 3), mats.beam);
+    sideSill.position.set(wx, wy - wh / 2 - 0.18, -7.3);
+    group.add(sideSill);
+  }
+
+  // Warm practical fills so the far sides of the cabin are lit in the bake.
+  for (const [lx, ly, lz, intensity, color] of [
+    [-4.2, 3.5, -5.8, 22, 0xffb36d],
+    [5.0, 3.5, -5.8, 22, 0xffb36d],
+    [-7.6, 3.5, -5.6, 34, 0xffb36d],
+    [8.3, 3.5, -5.6, 34, 0xffb36d],
+    [-11.4, 3.6, -5.4, 38, 0xffa35e],
+    [12.0, 3.6, -5.4, 38, 0xffa35e],
+    [-15.0, 3.6, -4.8, 36, 0xffa35e],
+    [15.6, 3.6, -4.8, 36, 0xffa35e]
+  ]) {
+    const fill = new THREE.PointLight(color, intensity, 16, 2);
+    fill.position.set(lx, ly, lz);
+    group.add(fill);
+  }
 
   /* ---------------- Animation ---------------- */
 

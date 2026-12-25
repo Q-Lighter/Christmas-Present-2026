@@ -180,12 +180,13 @@ class FramingPass extends Pass {
             float radius = 0.0015 + dc * 0.0035;
             vec3 bg = softSide(wideUv, radius);
 
-            // Blurred sides recede gently into the warm dark cabin.
+            // Blurred sides stay in the same warm cabin: only a gentle falloff,
+            // with no dark bands toward the screen edges.
             float lum = dot(bg, vec3(0.2126, 0.7152, 0.0722));
-            bg = mix(vec3(lum), bg, 0.88);
-            float far = smoothstep(0.02, 1.9, dc);
-            bg *= mix(1.0, 0.68, far);
-            bg = mix(bg, vec3(0.016, 0.009, 0.006), far * 0.25);
+            bg = mix(vec3(lum), bg, 0.9);
+            float far = smoothstep(0.02, 2.4, dc);
+            bg *= mix(1.0, 0.97, far);
+            bg = mix(bg, vec3(0.028, 0.016, 0.01), far * 0.02);
 
             // Smooth start right at the edge: no seam and no hard transition.
             float weight = smoothstep(0.0, 0.18, d);
@@ -195,10 +196,15 @@ class FramingPass extends Pass {
           // On phones the colour grade runs here, in the only post pass.
           if (uGrade > 0.5) color = applyGrade(color);
 
-          // Subtle cinematic vignette inside the portrait composition.
-          vec2 vuv = clamp(compUv, 0.0, 1.0) - 0.5;
-          float vig = 1.0 - smoothstep(0.24, 0.86, length(vuv * vec2(1.02, 0.86)));
-          color *= mix(0.84, 1.0, vig);
+          // Subtle cinematic vignette inside the portrait composition only;
+          // the blurred sides keep their full brightness.
+          if (d <= 0.0002) {
+            vec2 vuv = clamp(compUv, 0.0, 1.0) - 0.5;
+            float vig = 1.0 - smoothstep(0.24, 0.86, length(vuv * vec2(1.02, 0.86)));
+            color *= mix(0.84, 1.0, vig);
+          } else {
+            color *= 0.98;
+          }
 
           color = ACESFilmicToneMapping(color);
           color = linearToSRGB(color);

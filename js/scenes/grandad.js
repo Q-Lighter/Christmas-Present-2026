@@ -884,7 +884,7 @@ export default {
         reed.position.set(ox, groundAt(ox, oz) - 0.012, oz);
         reed.rotation.y = reedRnd() * TAU;
         reed.userData.phase = reedRnd() * TAU;
-        reed.userData.amp = 0.05 + reedRnd() * 0.04;
+        reed.userData.amp = 0.1 + reedRnd() * 0.07;
         group.add(reed);
         reeds.push(reed);
       }
@@ -926,8 +926,8 @@ export default {
       map: fishMap,
       roughness: 0.32,
       metalness: 0.22,
-      emissive: 0x3a1c08,
-      emissiveIntensity: 0.3,
+      emissive: 0x4a2408,
+      emissiveIntensity: 0.46,
       envMapIntensity: 0.95
     });
     const fishFinMat = std(0xd07c33, {
@@ -998,48 +998,131 @@ export default {
     fish.add(mouth);
     fish.visible = false;
     group.add(fish);
+    // Small warm halo so the silver fish reads at phone size.
+    let fishGlow = null;
+    if (glowTexture) {
+      fishGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture, color: 0xffd9a0, transparent: true, opacity: 0.16,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      }));
+      fishGlow.scale.set(0.26, 0.16, 1);
+      fishGlow.position.set(0.02, 0.01, 0);
+      fish.add(fishGlow);
+    }
 
-    // Splash ring, crown and droplets.
+    // Splash ring, crown, glow and droplets.
     const splashRingMat = new THREE.MeshBasicMaterial({
       color: 0xe4f3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
     });
     const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.162, mobile ? 22 : 32), splashRingMat);
     splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(HOLE.x, ICE_Y + 0.012, HOLE.z);
+    splashRing.position.set(HOLE.x, ICE_Y + 0.016, HOLE.z);
     splashRing.visible = false;
     group.add(splashRing);
 
-    const dropMat = new THREE.MeshBasicMaterial({ color: 0xe8f5ff, transparent: true, opacity: 0.9 });
-    const dropGeo = new THREE.SphereGeometry(0.008, 7, 5);
+    const splashCrownMat = new THREE.MeshBasicMaterial({
+      color: 0xe8f5ff, transparent: true, opacity: 0, depthWrite: false,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+    });
+    const splashCrown = new THREE.Mesh(
+      new THREE.ConeGeometry(0.095, 0.27, mobile ? 12 : 18, 1, true),
+      splashCrownMat
+    );
+    splashCrown.position.set(HOLE.x, ICE_Y + 0.1, HOLE.z);
+    splashCrown.visible = false;
+    group.add(splashCrown);
+
+    let splashGlow = null;
+    if (glowTexture) {
+      splashGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture, color: 0xdff2ff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      }));
+      splashGlow.position.set(HOLE.x, ICE_Y + 0.08, HOLE.z);
+      splashGlow.scale.set(0.4, 0.3, 1);
+      splashGlow.visible = false;
+      group.add(splashGlow);
+    }
+
+    const DROP_COUNT = mobile ? 12 : 18;
+    const dropMat = new THREE.MeshBasicMaterial({
+      color: 0xeaf6ff, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false
+    });
+    const dropGeo = new THREE.SphereGeometry(0.011, 7, 5);
     const drops = [];
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * TAU + 0.35;
-      const radial = 0.5 + (i % 4) * 0.2;
+    for (let i = 0; i < DROP_COUNT; i++) {
+      const angle = (i / DROP_COUNT) * TAU + 0.35;
+      const radial = 0.45 + (i % 4) * 0.2;
       const drop = new THREE.Mesh(dropGeo, dropMat);
       drop.visible = false;
-      drop.userData = { angle, radial, vy: 1.05 + (i % 4) * 0.15 };
+      drop.userData = { angle, radial, vy: 1.15 + (i % 4) * 0.16 };
       group.add(drop);
       drops.push(drop);
     }
 
     /* ---------------- Animation ---------------- */
 
-    const JUMP_PERIOD = 7.0;
-    const JUMP_START = 1.4;
-    const JUMP_DUR = 1.1;
+    const JUMP_PERIOD = 6.0;
+    const JUMP_START = 1.25;
+    const JUMP_DUR = 1.15;
+    const SPLASH_DUR = 0.72;
+
+    // Shared splash effect: a ring on the water, a rising crown, a soft glow
+    // and a fan of droplets. One splash plays at a time.
+    let splashActive = false;
+    function showSplash(p, strength) {
+      if (p < 0 || p > 1) return;
+      splashActive = true;
+      const grow = 1 - Math.pow(1 - p, 2.2);
+      const fade = Math.pow(1 - p, 1.6);
+      splashRing.visible = true;
+      splashRing.scale.setScalar((1 + grow * 2.2) * (0.9 + 0.1 * strength));
+      splashRingMat.opacity = 0.9 * fade * strength;
+      splashCrown.visible = true;
+      const crownH = 0.55 + 0.75 * Math.sin(Math.min(1, p * 1.15) * Math.PI) * strength;
+      splashCrown.scale.set(0.8 + grow * 0.9, crownH, 0.8 + grow * 0.9);
+      splashCrown.position.y = ICE_Y + 0.1 + crownH * 0.12;
+      splashCrownMat.opacity = 0.42 * fade * strength;
+      if (splashGlow) {
+        splashGlow.visible = true;
+        splashGlow.material.opacity = 0.55 * fade * strength;
+        splashGlow.scale.set((0.34 + grow * 0.26) * strength, (0.26 + grow * 0.2) * strength, 1);
+      }
+      for (const drop of drops) {
+        const { angle, radial, vy } = drop.userData;
+        drop.visible = p < 0.96;
+        drop.position.set(
+          HOLE.x + Math.cos(angle) * radial * grow * 0.2 * strength,
+          ICE_Y + 0.014 + (vy * p - 1.85 * p * p) * 0.74 * strength,
+          HOLE.z + Math.sin(angle) * radial * grow * 0.17 * strength
+        );
+        drop.scale.setScalar((1.7 - p * 0.7) * strength);
+      }
+    }
+    function hideSplash() {
+      splashActive = false;
+      splashRing.visible = false;
+      splashCrown.visible = false;
+      if (splashGlow) splashGlow.visible = false;
+      for (const drop of drops) drop.visible = false;
+    }
+
+    let rodTease = 0;
 
     function update(time) {
       waterMat.uniforms.uTime.value = time;
 
-      // Grandad teases the rod now and then; the line stays tied to the tip.
-      const rodCycle = (time + 0.7) % 5.2;
+      // Grandad teases the rod now and then: three quick lifts of the tip,
+      // with the float and water answering each one.
+      const rodCycle = (time + 0.7) % 5.0;
       let tease = 0;
-      if (rodCycle > 2.9 && rodCycle < 4.5) {
-        const u = (rodCycle - 2.9) / 1.6;
-        tease = Math.sin(u * Math.PI * 2.0) * Math.sin(u * Math.PI);
+      if (rodCycle > 2.6 && rodCycle < 4.4) {
+        const u = (rodCycle - 2.6) / 1.8;
+        tease = Math.sin(u * Math.PI * 3.0) * Math.sin(u * Math.PI);
       }
-      rodGroup.rotation.z = ROD_BASE_Z + 0.2 * tease;
-      rodGroup.rotation.x = ROD_BASE_X + 0.055 * tease;
+      rodTease = Math.max(0, tease);
+      rodGroup.rotation.z = ROD_BASE_Z + 0.27 * tease;
+      rodGroup.rotation.x = ROD_BASE_X + 0.075 * tease;
       rodTipNow.set(0, ROD_TIP_LENGTH, 0).applyEuler(rodGroup.rotation).add(rodGroup.position);
       line.position.copy(lineTop).add(rodTipNow).multiplyScalar(0.5);
       lineDir.subVectors(rodTipNow, lineTop);
@@ -1047,24 +1130,26 @@ export default {
       line.quaternion.setFromUnitVectors(UP, lineDir.normalize());
       line.scale.set(1, lineLength / lineBaseLength, 1);
 
-      // Reeds lean and sway.
+      // Reeds lean and sway, with a slow gust passing through them.
       for (const reed of reeds) {
         const phase = reed.userData.phase;
         const amp = reed.userData.amp;
-        reed.rotation.z = Math.sin(time * 1.25 + phase) * amp + Math.sin(time * 2.1 + phase * 1.7) * amp * 0.25;
-        reed.rotation.x = Math.sin(time * 0.85 + phase * 1.4) * amp * 0.55;
+        const gust = 0.72 + 0.28 * Math.sin(time * 0.42 + phase * 0.35);
+        reed.rotation.z = (Math.sin(time * 1.35 + phase) * amp + Math.sin(time * 2.3 + phase * 1.7) * amp * 0.3) * gust;
+        reed.rotation.x = Math.sin(time * 0.95 + phase * 1.4) * amp * 0.6 * gust;
       }
 
-      // Fish cycle: wait, leap out of the hole, flop back in.
+      // Fish cycle: wait, leap out of the hole, flop and splash back in.
       const cycle = (time + 2.6) % JUMP_PERIOD;
       const jp = (cycle - JUMP_START) / JUMP_DUR;
-      if (jp > 0 && jp < 1) {
+      const leaping = jp > 0 && jp < 1;
+      if (leaping) {
         const arc = Math.sin(Math.PI * jp);
         const pop = Math.min(1, jp * 6, (1 - jp) * 6);
         fish.visible = true;
         fish.position.set(
           HOLE.x + 0.05 * jp,
-          ICE_Y + 0.012 + arc * 0.64,
+          ICE_Y + 0.012 + arc * 0.62,
           HOLE.z + 0.065 * arc
         );
         fish.rotation.set(
@@ -1072,41 +1157,33 @@ export default {
           0.52 * arc - 0.25,
           0.62 + jp * 4.9
         );
-        fish.scale.setScalar(1.95 * Math.max(0.1, pop));
+        fish.scale.setScalar(2.1 * Math.max(0.1, pop));
+        if (fishGlow) fishGlow.material.opacity = 0.12 + 0.1 * arc;
       } else {
         fish.visible = false;
       }
 
-      const sq = (cycle - (JUMP_START + JUMP_DUR)) / 0.55;
-      if (sq >= 0 && sq <= 1) {
-        splashRing.visible = true;
-        splashRing.scale.setScalar(1 + sq * 2.3);
-        splashRingMat.opacity = 0.85 * Math.pow(1 - sq, 2);
-        for (const drop of drops) {
-          const { angle, radial, vy } = drop.userData;
-          drop.visible = sq < 0.96;
-          drop.position.set(
-            HOLE.x + Math.cos(angle) * radial * sq * 0.18,
-            ICE_Y + 0.014 + (vy * sq - 2.0 * sq * sq) * 0.52,
-            HOLE.z + Math.sin(angle) * radial * sq * 0.16
-          );
-          drop.scale.setScalar(1.4 - sq * 0.55);
-        }
-      } else {
-        splashRing.visible = false;
-        for (const drop of drops) drop.visible = false;
+      // Splash on the way out (small) and on the way back in (full).
+      const exitP = cycle / (SPLASH_DUR * 0.62);
+      const entryP = (cycle - (JUMP_START + JUMP_DUR - 0.04)) / SPLASH_DUR;
+      hideSplash();
+      if (exitP >= 0 && exitP <= 1 && cycle < JUMP_START + 0.2) {
+        showSplash(exitP, 0.72);
+      } else if (entryP >= 0 && entryP <= 1) {
+        showSplash(entryP, 1.0);
       }
+      const sq = splashActive ? 1 : -1;
 
-      // Bobbing float, halo and ripple.
-      bobber.position.y = ICE_Y + 0.022 + 0.0055 * Math.sin(time * 2.3);
+      // Bobbing float, halo and ripple; the float dips as the rod teases.
+      bobber.position.y = ICE_Y + 0.022 + 0.0055 * Math.sin(time * 2.3) - 0.018 * rodTease;
       bobTop.rotation.y = time * 0.8;
       if (bobberHalo) {
         bobberHalo.position.y = bobber.position.y;
-        bobberHalo.material.opacity = 0.15 + 0.05 * Math.sin(time * 2.3);
+        bobberHalo.material.opacity = 0.15 + 0.05 * Math.sin(time * 2.3) + 0.08 * rodTease;
       }
-      const ripplePulse = 0.5 + 0.5 * Math.sin(time * 2.0 - 0.6);
-      ripple.scale.setScalar(0.9 + ripplePulse * 0.45);
-      rippleMat.opacity = (0.1 + 0.13 * (1 - ripplePulse)) * (sq >= 0 && sq <= 1 ? 0.2 : 1);
+      const ripplePulse = (0.5 + 0.5 * Math.sin(time * 2.0 - 0.6)) + 0.55 * rodTease;
+      ripple.scale.setScalar(0.9 + Math.min(1.3, ripplePulse) * 0.5);
+      rippleMat.opacity = (0.1 + 0.13 * (1 - Math.min(1, ripplePulse)) + 0.16 * rodTease) * (sq > 0 ? 0.2 : 1);
 
       // Warm lantern and shanty window flicker.
       const lflick = 0.92 + 0.06 * Math.sin(time * 7.3) + 0.035 * Math.sin(time * 13.1 + 1.2);
@@ -1120,7 +1197,7 @@ export default {
     // Merge every static mesh that shares a material into one draw call.
     // Moving parts stay separate so their animation is untouched.
     const dynamic = new Set([
-      rodGroup, line, fish, splashRing, bobber, ripple,
+      rodGroup, line, fish, splashRing, splashCrown, splashGlow, bobber, ripple,
       lanternOrb, shantyWindow, lantern, shanty, ...drops, ...reeds
     ].filter(Boolean));
     // Lantern and shanty are groups with static pieces; only their glowing

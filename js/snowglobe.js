@@ -394,6 +394,32 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     glass.receiveShadow = false;
     group.add(glass);
 
+    // Real refractive glass shell (desktop tier): light passing through the
+    // crystal bends slightly and picks up a cool tint, while the additive
+    // shell above supplies the studio reflections.
+    const transmissionMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      metalness: 0,
+      roughness: 0.045,
+      transmission: 1.0,
+      thickness: 0.07,
+      ior: 1.46,
+      attenuationColor: new THREE.Color(0xd9eeff),
+      attenuationDistance: 2.4,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 0.9,
+      specularIntensity: 0.6,
+      depthWrite: false
+    });
+    const glassBody = new THREE.Mesh(glassGeo, transmissionMat);
+    glassBody.position.copy(LOCAL_CENTER);
+    glassBody.scale.setScalar(0.997);
+    glassBody.renderOrder = 9;
+    glassBody.castShadow = false;
+    glassBody.receiveShadow = false;
+    group.add(glassBody);
+
     const rimMat = new THREE.ShaderMaterial({
       uniforms: {
         uCool: { value: new THREE.Color(0xc6ddff) },
@@ -557,6 +583,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   let reveal = 0;
   let pendingReveal = 0;
   let loadToken = 0;
+  let sceneGlow = 0;
 
   function clearScene() {
     loadToken++;
@@ -628,6 +655,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   function reset() {
     clearScene();
     pendingReveal = 0;
+    sceneGlow = 0;
     setEngraving(null);
     setEngravingReveal(0);
     snow.setStorm(0);
@@ -636,7 +664,8 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   }
 
   function setSceneGlow(amount) {
-    lightPool.material.opacity = 0.07 + 0.035 * amount;
+    sceneGlow = clamp(amount);
+    lightPool.material.opacity = 0.07 + 0.035 * sceneGlow;
   }
 
   function getPlateAnchorWorld(target = new THREE.Vector3()) {
@@ -659,6 +688,8 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   function update(time, dt) {
     snow.advance(dt);
     snow.update(time);
+    // Soft breathing pool of warm light on the table under the globe.
+    lightPool.material.opacity = (0.07 + 0.035 * sceneGlow) * (0.9 + 0.1 * Math.sin(time * 1.55));
     if (sceneHandle && sceneRoot.visible) {
       sceneHandle.update?.(time, dt, reveal);
     }

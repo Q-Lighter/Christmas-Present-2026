@@ -801,16 +801,18 @@ export function createSnowBasin({
   const colors = [];
   const indices = [];
 
-  const pushVertex = (px, py, pz, aoMul = 1, wallMix = 0) => {
+  const pushVertex = (px, py, pz, aoMul = 1, wallMix = 0, uvOverride = null) => {
     positions.push(px, py, pz);
-    uvs.push(px / (rimR * 2) + 0.5, pz / (rimR * 2) + 0.5);
+    if (uvOverride) uvs.push(uvOverride[0], uvOverride[1]);
+    else uvs.push(px / (rimR * 2) + 0.5, pz / (rimR * 2) + 0.5);
     const ao = aoAt(px, pz) * aoMul;
     // Sunlit snow stays creamy white; occluded snow drifts into cool blue.
     const r = 0.50 + 0.50 * ao;
     const g = 0.60 + 0.40 * ao;
     const b = 0.82 + 0.18 * ao;
-    // The snow wall inside the glass is a little deeper blue in shadow.
-    colors.push(r * (1 - wallMix * 0.2), g * (1 - wallMix * 0.13), b * (1 - wallMix * 0.05));
+    // The snow wall inside the glass stays bright: just a light cool shade so
+    // the lower globe reads as solid snow, never as an empty dark bowl.
+    colors.push(r * (1 - wallMix * 0.07), g * (1 - wallMix * 0.045), b * (1 - wallMix * 0.015));
   };
 
   // ---- Plateau: centre fan + rings out to the glass wall.
@@ -857,10 +859,15 @@ export function createSnowBasin({
   const wallStart = positions.length / 3;
   wallYs.forEach((wy, wi) => {
     const wr = Math.sqrt(Math.max(0.0004, radius * radius - wy * wy)) - inset;
-    const aoMul = 0.92 - 0.36 * ((wi + 1) / wallSteps);
+    const aoMul = 0.97 - 0.22 * ((wi + 1) / wallSteps);
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * TAU;
-      pushVertex(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, aoMul, 1);
+      // Wrap the grain around the bowl at the same texel density as the top,
+      // so the normal map never stretches into vertical stripes.
+      pushVertex(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, aoMul, 1, [
+        (s / segs) * Math.PI,
+        (topY - wy) / (rimR * 2)
+      ]);
     }
   });
   const plateauRim = 1 + rings * segs;
@@ -880,14 +887,14 @@ export function createSnowBasin({
   const capCentre = positions.length / 3;
   positions.push(x, floorY - 0.015, z);
   uvs.push(0.5, 0.5);
-  colors.push(0.22, 0.28, 0.42);
+  colors.push(0.46, 0.54, 0.7);
   const capStart = positions.length / 3;
   for (let s = 0; s < segs; s++) {
     const a = (s / segs) * TAU;
     const cr = Math.sqrt(Math.max(0.0004, radius * radius - floorY * floorY)) - inset;
     positions.push(x + Math.cos(a) * cr, floorY, z + Math.sin(a) * cr);
     uvs.push(0.5, 0.5);
-    colors.push(0.22, 0.28, 0.42);
+    colors.push(0.46, 0.54, 0.7);
   }
   const lastRing = wallStart + (wallYs.length - 1) * segs;
   for (let s = 0; s < segs; s++) {
@@ -905,6 +912,13 @@ export function createSnowBasin({
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 
+  // Snow is read from outside the glass as well as from inside the scene, so
+  // the basin must render both faces. Without this the near side of the wall
+  // is culled and the snow looks like it floats over an empty glass bowl.
+  if (material) {
+    material.side = THREE.DoubleSide;
+    material.needsUpdate = true;
+  }
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.castShadow = false;

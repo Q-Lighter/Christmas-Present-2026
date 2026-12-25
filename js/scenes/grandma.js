@@ -33,7 +33,7 @@ function stripeTexture(a, b) {
  * Globe Two — Grandma.
  * A festive village square in a snow-filled globe: cosy lit buildings ring a
  * cobbled square with market stalls, glowing string lights overhead, a small
- * band playing in rhythm on one side, dressed snowmen and slow-dancing couples.
+ * band playing in rhythm on one side, dressed snowmen and slow-dancing snowman couples.
  */
 export default {
   id: 'grandma',
@@ -112,8 +112,9 @@ export default {
       { x: -0.64, z: 0.30, r: 0.17, s: 0.36 },   // market stall (front-left)
       { x: -0.24, z: 0.68, r: 0.12, s: 0.32 },   // big snowman
       { x: 0.36, z: 0.70, r: 0.09, s: 0.28 },    // small snowman
-      { x: 0.06, z: 0.34, r: 0.14, s: 0.34 },    // dancing couple
-      { x: 0.48, z: 0.26, r: 0.19, s: 0.38 }     // band stage
+      { x: 0.05, z: 0.42, r: 0.15, s: 0.34 },    // dancing snowman couple (front)
+      { x: -0.17, z: 0.17, r: 0.14, s: 0.32 },   // dancing snowman couple (square)
+      { x: 0.48, z: 0.26, r: 0.21, s: 0.4 }      // band stage
     ];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * TAU;
@@ -886,7 +887,7 @@ export default {
     bulbGeo.setAttribute('position', new THREE.Float32BufferAttribute(bulbPositions, 3));
     bulbGeo.setAttribute('color', new THREE.Float32BufferAttribute(bulbColors, 3));
     const bulbMat = new THREE.PointsMaterial({
-      size: mobile ? 0.085 : 0.09,
+      size: mobile ? 0.11 : 0.115,
       map: mats?.textures?.snow || null,
       vertexColors: true,
       transparent: true,
@@ -906,11 +907,11 @@ export default {
       glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(glowPositions, 3));
       glowGeo.setAttribute('color', new THREE.Float32BufferAttribute(glowColors, 3));
       const glowMatPts = new THREE.PointsMaterial({
-        size: mobile ? 0.34 : 0.38,
+        size: mobile ? 0.42 : 0.46,
         map: glowTexture,
         vertexColors: true,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.95,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         sizeAttenuation: true,
@@ -931,12 +932,8 @@ export default {
     const twigBrown = std(0x4c3322, { roughness: 0.92 });
     const snowmanHatMats = [std(0x2a2320, { roughness: 0.8 }), std(0x6d2228, { roughness: 0.88 }), std(0x2d3b4d, { roughness: 0.84 })];
 
-    function addSnowman({ x, z, rotY, scale = 1, coatIdx = 0, scarfIdx = 0, hatStyle = 'top', seed = 1 }) {
+    function buildSnowman({ coatIdx = 0, scarfIdx = 0, hatStyle = 'top', seed = 1 } = {}) {
       const g = new THREE.Group();
-      g.position.set(x, groundAt(x, z) - 0.004, z);
-      g.rotation.y = rotY;
-      g.scale.setScalar(scale);
-      group.add(g);
       const coat = snowmanCoats[coatIdx];
       const scarf = snowmanScarves[scarfIdx];
       const hatMat = snowmanHatMats[seed % snowmanHatMats.length];
@@ -1076,6 +1073,15 @@ export default {
       return g;
     }
 
+    function addSnowman({ x, z, rotY, scale = 1, coatIdx = 0, scarfIdx = 0, hatStyle = 'top', seed = 1 }) {
+      const g = buildSnowman({ coatIdx, scarfIdx, hatStyle, seed });
+      g.position.set(x, groundAt(x, z) - 0.004, z);
+      g.rotation.y = rotY;
+      g.scale.setScalar(scale);
+      group.add(g);
+      return g;
+    }
+
     addSnowman({ x: -0.24, z: 0.68, rotY: 0.10, scale: 1.55, coatIdx: 0, scarfIdx: 0, hatStyle: 'top', seed: 0 });
     addSnowman({ x: 0.36, z: 0.70, rotY: -0.22, scale: 1.1, coatIdx: 2, scarfIdx: 2, hatStyle: 'bucket', seed: 1 });
 
@@ -1087,7 +1093,7 @@ export default {
     const stage = new THREE.Group();
     stage.position.set(stageX, stageY, stageZ);
     stage.rotation.y = -0.62;
-    stage.scale.setScalar(1.22);
+    stage.scale.setScalar(1.42);
     group.add(stage);
     const platform = new THREE.Mesh(rbox(0.32, 0.036, 0.19, 0.012, 2), woodMat);
     platform.position.y = 0.018;
@@ -1272,216 +1278,50 @@ export default {
     makeMusician({ lx: 0.0, coatIdx: 2, hatMat: musicianHats[2], instrument: 'drum', seed: 3 });
     makeMusician({ lx: 0.1, coatIdx: 3, hatMat: musicianHats[3], instrument: 'horn', seed: 4 });
 
-    /* ---------------- Slow-dancing couples ---------------- */
-
-    const skinA = std(0xe3b793, { roughness: 0.74 });
-    const skinB = std(0xc18b66, { roughness: 0.74 });
-    const hairDark = std(0x2c1d15, { roughness: 0.86 });
-    const hairGrey = std(0xa9a29a, { roughness: 0.9 });
-    const hairAuburn = std(0x6b3320, { roughness: 0.86 });
-    const gentCoatA = std(0x26384f, { roughness: 0.86 });
-    const gentCoatB = std(0x4a2c3a, { roughness: 0.86 });
-    const ladyDressA = std(0x8a2630, { roughness: 0.82, envMapIntensity: 0.45 });
-    const ladyDressB = std(0x27503f, { roughness: 0.82, envMapIntensity: 0.45 });
-    const tightsMat = std(0x2b2420, { roughness: 0.9 });
-    const bootF = std(0x1c1410, { roughness: 0.65 });
-    const creamFur = std(0xe4d6bc, { roughness: 0.96 });
-
-    function buildGent(coat, skin, hair) {
-      const g = new THREE.Group(); // faces +z
-      for (const s of [-1, 1]) {
-        const boot = new THREE.Mesh(rbox(0.036, 0.024, 0.062, 0.008, 1), bootF);
-        boot.position.set(s * 0.018, 0.012, 0.012);
-        g.add(boot);
-        g.add(limb(new THREE.Vector3(s * 0.018, 0.03, 0), new THREE.Vector3(s * 0.017, 0.1, 0), 0.015, darkTrousers, 7, 0.017));
-      }
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), coat);
-      torso.scale.set(0.05, 0.072, 0.036);
-      torso.position.y = 0.145;
-      g.add(torso);
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.058, 0.075, 12, 1, true), coat);
-      tail.position.y = 0.088;
-      g.add(tail);
-      const lapelL = new THREE.Mesh(rbox(0.018, 0.06, 0.012, 0.005, 1), std(0x3b2a22, { roughness: 0.8 }));
-      lapelL.position.set(0, 0.165, 0.036);
-      lapelL.rotation.x = -0.18;
-      g.add(lapelL);
-      for (let i = 0; i < 2; i++) {
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 5, 4), goldMat);
-        btn.position.set(0, 0.13 - i * 0.024, 0.038);
-        g.add(btn);
-      }
-      // Right arm (viewer's left) raised holding her hand; left arm around her back.
-      const shA = new THREE.Vector3(-0.043, 0.19, 0.002);
-      const elA = new THREE.Vector3(-0.062, 0.168, 0.042);
-      const haA = new THREE.Vector3(-0.032, 0.192, 0.078);
-      g.add(limb(shA, elA, 0.018, coat, 7, 0.016));
-      g.add(limb(elA, haA, 0.016, coat, 7, 0.013));
-      const handA = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), skin);
-      handA.position.copy(haA);
-      g.add(handA);
-      const shB = new THREE.Vector3(0.043, 0.19, 0);
-      const elB = new THREE.Vector3(0.06, 0.16, 0.036);
-      const haB = new THREE.Vector3(0.036, 0.152, 0.065);
-      g.add(limb(shB, elB, 0.018, coat, 7, 0.016));
-      g.add(limb(elB, haB, 0.016, coat, 7, 0.013));
-      const handB = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), skin);
-      handB.position.copy(haB);
-      g.add(handB);
-      // Scarf, neck, head, face and hair + hat.
-      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.009, 5, 12), creamFur);
-      scarf.rotation.x = Math.PI / 2;
-      scarf.position.y = 0.206;
-      g.add(scarf);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 9), skin);
-      head.position.y = 0.238;
-      g.add(head);
-      const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8, 0, TAU, 0, Math.PI * 0.55), hair);
-      hairMesh.position.y = 0.243;
-      hairMesh.rotation.x = -0.15;
-      g.add(hairMesh);
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), skin);
-      nose.position.set(0, 0.236, 0.028);
-      g.add(nose);
-      for (const s of [-1, 1]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 5, 4), coalMat);
-        eye.position.set(s * 0.01, 0.244, 0.025);
-        g.add(eye);
-        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.007, 5, 4), std(0xd88f80, { roughness: 0.8 }));
-        cheek.scale.set(1, 0.6, 0.35);
-        cheek.position.set(s * 0.017, 0.231, 0.023);
-        g.add(cheek);
-      }
-      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.008, 14), std(0x1f1b19, { roughness: 0.8 }));
-      hatBrim.position.y = 0.27;
-      g.add(hatBrim);
-      const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.052, 14), std(0x1f1b19, { roughness: 0.8 }));
-      hatCrown.position.y = 0.297;
-      g.add(hatCrown);
-      const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0265, 0.0268, 0.012, 14, 1, true), std(0x7d2628, { roughness: 0.7 }));
-      hatBand.position.y = 0.277;
-      g.add(hatBand);
-      return g;
-    }
-
-    function buildLady(dress, skin, hair) {
-      const g = new THREE.Group(); // faces +z
-      for (const s of [-1, 1]) {
-        const boot = new THREE.Mesh(rbox(0.03, 0.026, 0.056, 0.008, 1), bootF);
-        boot.position.set(s * 0.016, 0.013, 0.012);
-        g.add(boot);
-        g.add(limb(new THREE.Vector3(s * 0.016, 0.03, 0), new THREE.Vector3(s * 0.015, 0.075, 0), 0.012, tightsMat, 6, 0.014));
-      }
-      // Full skirt / coat with soft pleats.
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.085, 0.13, 16, 1, true), dress);
-      skirt.position.y = 0.108;
-      g.add(skirt);
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * TAU;
-        const pleat = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.1, 2, 4), dress);
-        pleat.position.set(Math.cos(a) * 0.064, 0.105, Math.sin(a) * 0.064);
-        pleat.rotation.x = -Math.sin(a) * 0.2;
-        pleat.rotation.z = Math.cos(a) * 0.2;
-        g.add(pleat);
-      }
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), dress);
-      torso.scale.set(0.036, 0.056, 0.027);
-      torso.position.y = 0.172;
-      g.add(torso);
-      const coatHemband = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.008, 5, 16), creamFur);
-      coatHemband.rotation.x = Math.PI / 2;
-      coatHemband.position.y = 0.148;
-      g.add(coatHemband);
-      for (let i = 0; i < 3; i++) {
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 5, 4), goldMat);
-        btn.position.set(0, 0.188 - i * 0.018, 0.027);
-        g.add(btn);
-      }
-      // Her right arm rests on his shoulder; left arm raised in his hand.
-      const shA = new THREE.Vector3(-0.035, 0.205, 0.002);
-      const elA = new THREE.Vector3(-0.058, 0.2, 0.024);
-      const haA = new THREE.Vector3(-0.066, 0.213, 0.046);
-      g.add(limb(shA, elA, 0.016, dress, 7, 0.014));
-      g.add(limb(elA, haA, 0.013, dress, 7, 0.011));
-      const handA = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), skin);
-      handA.position.copy(haA);
-      g.add(handA);
-      const shB = new THREE.Vector3(0.035, 0.205, 0.004);
-      const elB = new THREE.Vector3(0.058, 0.184, 0.036);
-      const haB = new THREE.Vector3(0.03, 0.192, 0.07);
-      g.add(limb(shB, elB, 0.016, dress, 7, 0.014));
-      g.add(limb(elB, haB, 0.013, dress, 7, 0.011));
-      const handB = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), skin);
-      handB.position.copy(haB);
-      g.add(handB);
-      // Fur collar, neck, head, face, updo hair and a little hat.
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.009, 5, 12), creamFur);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.y = 0.218;
-      g.add(collar);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 9), skin);
-      head.position.y = 0.247;
-      g.add(head);
-      const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), hair);
-      hairBack.scale.set(1.04, 1.0, 0.92);
-      hairBack.position.set(0, 0.252, -0.006);
-      g.add(hairBack);
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), hair);
-      bun.position.set(0.004, 0.27, -0.026);
-      g.add(bun);
-      for (const s of [-1, 1]) {
-        const curl = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 6, 5), hair);
-        curl.position.set(s * 0.023, 0.243, 0.004);
-        g.add(curl);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0031, 5, 4), coalMat);
-        eye.position.set(s * 0.0095, 0.251, 0.023);
-        g.add(eye);
-        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 5, 4), std(0xdd9584, { roughness: 0.8 }));
-        cheek.scale.set(1, 0.6, 0.35);
-        cheek.position.set(s * 0.016, 0.239, 0.021);
-        g.add(cheek);
-      }
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 6, 5), skin);
-      nose.position.set(0, 0.244, 0.027);
-      g.add(nose);
-      const lips = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 5, 4), std(0xa3323a, { roughness: 0.5 }));
-      lips.scale.set(1.5, 0.55, 0.4);
-      lips.position.set(0, 0.235, 0.025);
-      g.add(lips);
-      // Small festive hat with feather.
-      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.018, 12), std(0x7d2628, { roughness: 0.7 }));
-      hat.position.set(0.012, 0.277, 0.006);
-      hat.rotation.z = -0.25;
-      g.add(hat);
-      const feather = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, 0.026, 2, 4), creamFur);
-      feather.position.set(0.03, 0.294, 0.004);
-      feather.rotation.z = -0.55;
-      g.add(feather);
-      return g;
-    }
+    /* ---------------- Snowman couples slow-dancing ---------------- */
 
     const couples = [];
-    function addCouple({ x, z, rotY, variant = 0, phase = 0, scale = 1.55 }) {
+    function addCouple({ x, z, rotY, phase = 0, scale = 1.3, variant = 0 }) {
       const couple = new THREE.Group();
       const baseY = Math.max(groundAt(x, z), PLAZA.y) + 0.004;
       couple.position.set(x, baseY, z);
       couple.rotation.y = rotY;
-      const gent = buildGent(variant ? gentCoatB : gentCoatA, variant ? skinB : skinA, variant ? hairGrey : hairDark);
-      gent.position.set(-0.038, 0, 0);
-      gent.rotation.y = Math.PI / 2;
-      const lady = buildLady(variant ? ladyDressB : ladyDressA, variant ? skinA : skinB, variant ? hairAuburn : hairDark);
-      lady.position.set(0.038, 0, 0);
-      lady.rotation.y = -Math.PI / 2;
+
+      // Two dressed snowmen turned toward each other like ballroom partners.
+      const gent = buildSnowman({
+        coatIdx: variant ? 2 : 0,
+        scarfIdx: variant ? 1 : 0,
+        hatStyle: 'top',
+        seed: 2 + variant * 3
+      });
+      gent.position.set(-0.06, 0.008, 0.012);
+      gent.rotation.y = 0.6;
+      mergeStaticMeshes(gent, { vertexColorSimple: true });
+
+      const lady = buildSnowman({
+        coatIdx: variant ? 0 : 1,
+        scarfIdx: variant ? 2 : 1,
+        hatStyle: 'beanie',
+        seed: 3 + variant * 3
+      });
+      lady.position.set(0.062, 0, -0.006);
+      lady.rotation.y = -0.6;
+      mergeStaticMeshes(lady, { vertexColorSimple: true });
+
       couple.add(gent, lady);
-      couple.scale.setScalar(scale);
-      // Merge each couple internally so its slow turn is only a few draw calls.
-      mergeStaticMeshes(couple, { vertexColorSimple: true });
-      couple.userData = { baseX: x, baseZ: z, baseY, baseRot: rotY, phase };
+      couple.scale.setScalar(scale * 1.16);
+      // Keep each partner out of the outer merge so the pair can sway apart
+      // and together while they dance.
+      couple.userData = {
+        baseX: x, baseZ: z, baseY, baseRot: rotY, phase,
+        gent, lady, gentRot: gent.rotation.y, ladyRot: lady.rotation.y
+      };
       group.add(couple);
       couples.push(couple);
       return couple;
     }
-    addCouple({ x: 0.06, z: 0.34, rotY: 0.5, variant: 0, phase: 0, scale: 1.55 });
+    addCouple({ x: 0.05, z: 0.42, rotY: 0.38, phase: 0, scale: 1.34, variant: 0 });
+    addCouple({ x: -0.17, z: 0.17, rotY: -0.4, phase: 2.1, scale: 1.2, variant: 1 });
 
     /* ---------------- Chimney smoke (soft, looping sprites) ---------------- */
 
@@ -1522,29 +1362,31 @@ export default {
       const beat = time * 1.8 * Math.PI;
       for (const anim of bandAnims) {
         if (anim.type === 'bow') {
-          anim.node.rotation.z = 0.06 + Math.sin(beat * 2.0) * 0.22;
-          anim.node.rotation.x = -0.1 + Math.cos(beat * 2.0) * 0.08;
+          anim.node.rotation.z = 0.06 + Math.sin(beat * 2.0) * 0.3;
+          anim.node.rotation.x = -0.1 + Math.cos(beat * 2.0) * 0.11;
         } else if (anim.type === 'bellows') {
           anim.node.scale.x = 1 + 0.42 * Math.abs(Math.sin(beat * 0.5)) + 0.06 * Math.sin(beat);
         } else if (anim.type === 'drum') {
-          anim.node.rotation.x = 0.22 + 0.32 * Math.max(0, Math.sin(beat + anim.phase));
-          anim.node.rotation.z = (anim.phase ? -1 : 1) * (0.06 + 0.1 * Math.sin(beat + anim.phase));
+          anim.node.rotation.x = 0.16 + 0.44 * Math.max(0, Math.sin(beat + anim.phase));
+          anim.node.rotation.z = (anim.phase ? -1 : 1) * (0.07 + 0.13 * Math.sin(beat + anim.phase));
         } else if (anim.type === 'nod') {
-          anim.node.position.y = anim.baseY + 0.006 * Math.abs(Math.sin(beat * 0.5 + 0.6));
-          anim.node.rotation.x = 0.1 * Math.sin(beat * 0.5 + 0.6);
-          anim.node.rotation.z = 0.05 * Math.sin(beat * 0.5);
+          anim.node.position.y = anim.baseY + 0.009 * Math.abs(Math.sin(beat * 0.5 + 0.6));
+          anim.node.rotation.x = 0.14 * Math.sin(beat * 0.5 + 0.6);
+          anim.node.rotation.z = 0.07 * Math.sin(beat * 0.5);
         }
       }
 
-      // Couples sway and turn in a slow waltz around the square.
+      // Snowman couples sway, turn and dip in a slow waltz around the square.
       for (const couple of couples) {
-        const { baseX, baseZ, baseY, baseRot, phase } = couple.userData;
+        const { baseX, baseZ, baseY, baseRot, phase, gent, lady, gentRot, ladyRot } = couple.userData;
         const waltz = time * 1.15 + phase;
-        couple.rotation.y = baseRot + Math.sin(waltz * 0.5) * 0.58;
-        couple.rotation.z = Math.sin(waltz) * 0.035;
-        couple.position.x = baseX + Math.sin(waltz * 0.5) * 0.024;
-        couple.position.z = baseZ + Math.cos(waltz * 0.5) * 0.018;
-        couple.position.y = baseY + Math.abs(Math.sin(waltz)) * 0.006;
+        couple.rotation.y = baseRot + Math.sin(waltz * 0.5) * 0.62;
+        couple.rotation.z = Math.sin(waltz) * 0.045;
+        couple.position.x = baseX + Math.sin(waltz * 0.5) * 0.03;
+        couple.position.z = baseZ + Math.cos(waltz * 0.5) * 0.022;
+        couple.position.y = baseY + Math.abs(Math.sin(waltz)) * 0.008;
+        gent.rotation.y = gentRot + Math.sin(waltz) * 0.16;
+        lady.rotation.y = ladyRot - Math.sin(waltz) * 0.16;
       }
 
       // Chimney smoke drifts up and fades.

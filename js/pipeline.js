@@ -69,7 +69,10 @@ class FramingPass extends Pass {
       uExposure: { value: CONFIG.exposure },
       uTime: { value: 0 },
       uGrain: { value: 0.014 },
-      uGrade: { value: 0 }
+      uGrade: { value: 0 },
+      uGlobeCenter: { value: new THREE.Vector2(0.5, 0.68) },
+      uGlobeRadius: { value: 0.3 },
+      uRefract: { value: 0 }
     };
 
     const material = new THREE.ShaderMaterial({
@@ -93,6 +96,9 @@ class FramingPass extends Pass {
         uniform float uTime;
         uniform float uGrain;
         uniform float uGrade;
+        uniform vec2 uGlobeCenter;
+        uniform float uGlobeRadius;
+        uniform float uRefract;
 
         // The wide sides come from a separate, wider bake of the same room.
         // It continues the cabin naturally: no mirrored duplicates, no
@@ -166,7 +172,38 @@ class FramingPass extends Pass {
           // Work in physical pixel coordinates so the portrait frame is exact.
           vec2 frag = gl_FragCoord.xy;
           vec2 compUv = (frag - uCompOrigin) / uCompSize;
-          vec3 sharp = texture2D(tDiffuse, clamp(compUv, 0.0, 1.0)).rgb;
+          vec2 sceneUv = clamp(compUv, 0.0, 1.0);
+          vec3 sharp = vec3(0.0);
+          vec3 edgeGlow = vec3(0.0);
+
+          // Crystal glass refraction: the globe bends the scene behind it,
+          // strongest near the rim and clear in the centre, with a slight
+          // colour split and a hairline fresnel edge. Runs on phones and
+          // desktops in this one pass, so it costs no extra render target.
+          if (uRefract > 0.0) {
+            vec2 gd = vec2((compUv.x - uGlobeCenter.x) * uCompAspect, compUv.y - uGlobeCenter.y);
+            float gr = length(gd) / max(0.0001, uGlobeRadius);
+            if (gr < 1.06 && compUv.x > -0.02 && compUv.x < 1.02 && compUv.y > -0.02 && compUv.y < 1.02) {
+              float inside = 1.0 - smoothstep(0.975, 1.03, gr);
+              float rc = clamp(gr, 0.0, 1.0);
+              vec2 dir = gr > 0.0001 ? gd / (gr * uGlobeRadius) : vec2(0.0);
+              dir.x /= uCompAspect;
+              // Pull samples toward the centre: contents compress at the rim
+              // like curved glass. Cubic falloff keeps the middle clear.
+              vec2 off = -dir * (uRefract * pow(rc, 2.6) * inside);
+              sceneUv = clamp(sceneUv + off, 0.0, 1.0);
+              sharp.r = texture2D(tDiffuse, clamp(sceneUv + off * 0.16, 0.0, 1.0)).r;
+              sharp.g = texture2D(tDiffuse, sceneUv).g;
+              sharp.b = texture2D(tDiffuse, clamp(sceneUv - off * 0.16, 0.0, 1.0)).b;
+              // Hairline fresnel line just inside the glass edge.
+              float edgeLine = smoothstep(0.90, 0.992, gr) * (1.0 - smoothstep(0.992, 1.035, gr));
+              edgeGlow = vec3(0.72, 0.84, 1.0) * edgeLine * 0.26;
+            } else {
+              sharp = texture2D(tDiffuse, sceneUv).rgb;
+            }
+          } else {
+            sharp = texture2D(tDiffuse, sceneUv).rgb;
+          }
 
           // Distance (in composition widths) outside the fixed portrait frame.
           float d = max(max(-compUv.x, compUv.x - 1.0), max(-compUv.y, compUv.y - 1.0));
@@ -192,6 +229,9 @@ class FramingPass extends Pass {
             float weight = smoothstep(0.0, 0.18, d);
             color = mix(sharp, bg, weight);
           }
+
+          // Thin glass edge and chromatic fringe live inside the frame only.
+          if (d <= 0.0002) color += edgeGlow;
 
           // On phones the colour grade runs here, in the only post pass.
           if (uGrade > 0.5) color = applyGrade(color);
@@ -328,6 +368,14 @@ export class Pipeline {
   setWideBackdrop(texture, span = 6.4) {
     this.framingPass.uniforms.tWide.value = texture;
     this.framingPass.uniforms.uWideSpan.value = span;
+  }
+
+  /** Where the globe sits on screen (composition UV) and how strongly the
+   * crystal bends the scene behind it. Phones use a cheaper, gentler bend. */
+  setGlobeRefraction(centerX, centerY, radiusUv) {
+    this.framingPass.uniforms.uGlobeCenter.value.set(centerX, centerY);
+    this.framingPass.uniforms.uGlobeRadius.value = radiusUv;
+    this.framingPass.uniforms.uRefract.value = this.mobile ? 0.016 : 0.022;
   }
 
   setSize({ viewportW, viewportH, compW, compH, pixelRatio }) {

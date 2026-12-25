@@ -586,6 +586,15 @@ async function init() {
       )
     });
 
+    // Screen-space circle of the glass, for the refraction pass.
+    {
+      const centre = new THREE.Vector3(CONFIG.globe.center[0], CONFIG.globe.center[1], CONFIG.globe.world[2]);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const c = centre.clone().project(camera);
+      const e = centre.clone().addScaledVector(right, CONFIG.globe.radius).project(camera);
+      pipeline.setGlobeRefraction(c.x * 0.5 + 0.5, c.y * 0.5 + 0.5, Math.abs(e.y - c.y) * 0.5);
+    }
+
     // Bake the softly blurred room once, then keep only its texture as the
     // background. Static shadows are rendered into the shadow map once here.
     // A second, much wider bake supplies the seamless blurred sides on wide

@@ -44,8 +44,9 @@ const GLASS_FRAG = /* glsl */`
     float edge = pow(1.0 - ndv, 9.0);
     vec3 R = reflect(-V, N);
 
-    // Crisp Fresnel rim: bright at grazing angles, invisible in the centre.
-    vec3 rim = mix(uCool, uWarm, 0.24) * (fresnel * 0.30 + edge * 0.62);
+    // Thin Fresnel edge only: a fine bright line at grazing angles, nothing
+    // in the centre and no broad white outline.
+    vec3 rim = mix(uCool, uWarm, 0.24) * (fresnel * 0.09 + edge * 0.24);
 
     // Curved window reflections, fixed in the room.
     vec3 C1 = normalize(vec3(-0.62, 0.44, 0.65));
@@ -63,8 +64,9 @@ const GLASS_FRAG = /* glsl */`
     float soft2 = pow(max(dot(R, C2), 0.0), 12.0);
 
     vec3 col = rim;
-    col += uWarm * (w1 * 0.52 + soft1 * 0.1);
-    col += uCool * (w2 * 0.42 + soft2 * 0.08);
+    // Faint reflections that never cover the contents.
+    col += uWarm * (w1 * 0.16 + soft1 * 0.035);
+    col += uCool * (w2 * 0.12 + soft2 * 0.03);
 
     // Sharp pin glints from two small bright lamps.
     vec3 L1 = normalize(vec3(-0.48, 0.68, 0.68));
@@ -74,12 +76,12 @@ const GLASS_FRAG = /* glsl */`
     vec3 L2 = normalize(vec3(0.76, 0.24, 0.5));
     vec3 H2 = normalize(L2 + V);
     float spec2 = pow(max(dot(N, H2), 0.0), 380.0) * 0.24;
-    col += vec3(0.92, 0.96, 1.0) * spec1 * 0.62;
-    col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
+    col += vec3(0.92, 0.96, 1.0) * spec1 * 0.42;
+    col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2) * 0.5;
 
     // Subtle cool lens band near the edge hints at glass thickness.
     float lens = smoothstep(0.34, 0.12, ndv) * smoothstep(0.03, 0.12, ndv);
-    col += mix(uCool, uWarm, 0.4) * lens * 0.07;
+    col += mix(uCool, uWarm, 0.4) * lens * 0.035;
 
     gl_FragColor = vec4(col * uIntensity, 1.0);
   }
@@ -413,11 +415,11 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
       metalness: 0,
       roughness: 0.02,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.38,
       blending: THREE.AdditiveBlending,
       clearcoat: 1,
       clearcoatRoughness: 0.02,
-      envMapIntensity: 1.35,
+      envMapIntensity: 0.62,
       ior: 1.48,
       specularIntensity: 1,
       specularColor: 0xffffff,
@@ -485,8 +487,8 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     glassRim.renderOrder = 12;
     group.add(glassRim);
     setGlassWake = (wake) => {
-      glassMat.envMapIntensity = 1.3 + 0.25 * wake;
-      rimMat.uniforms.uIntensity.value = 1.0 + 0.1 * wake;
+      glassMat.envMapIntensity = 0.58 + 0.12 * wake;
+      rimMat.uniforms.uIntensity.value = 0.9 + 0.1 * wake;
     };
   }
 
@@ -515,7 +517,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     // A thin bright lip catches the light along the top of the glass seat.
     const lipGeo = new THREE.TorusGeometry(seatR + 0.014, 0.0045, 6, mobile ? 44 : 96);
     const lipMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.85, 0.93, 1.0), transparent: true, opacity: mobile ? 0.4 : 0.5,
+      color: new THREE.Color(0.85, 0.93, 1.0), transparent: true, opacity: mobile ? 0.2 : 0.24,
       blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
     });
     const lip = new THREE.Mesh(lipGeo, lipMat);

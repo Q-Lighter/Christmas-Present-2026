@@ -682,7 +682,13 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
       return;
     }
     if (!module || token !== loadToken) return;
-    sceneHandle = module.create({ mats, quality, mobile });
+    try {
+      sceneHandle = module.create({ mats, quality, mobile });
+    } catch (error) {
+      console.error('Scene could not be built', name, error);
+      sceneHandle = null;
+      return;
+    }
     sceneName = name;
     sceneRoot.add(sceneHandle.group);
     applyReveal();
@@ -756,6 +762,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     setGlassWake,
     plate,
     snow,
+    sceneRoot,
     get centerWorld() { return CENTER.clone(); },
     get sceneName() { return sceneName; },
     get reveal() { return reveal; },

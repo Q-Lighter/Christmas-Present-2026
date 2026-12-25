@@ -5,7 +5,7 @@ import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
   createBoughTexture, createKnitSet, createPaintedWoodSet, createMasonrySet,
   createRoofTileSet, createCobbleTexture, createSnowBasin, createDetailedPine,
-  cablePoint, tubeAlong, resetMaterialCache
+  cablePoint, tubeAlong, resetMaterialCache, REF
 } from './kit.js';
 
 function boughMaterial(texture) {
@@ -992,172 +992,302 @@ export default {
       group.add(glowPoints);
     }
 
-    /* ---------------- Snowmen in coats, scarves and hats ---------------- */
+    /* ---------------- Jointed formal snow people ---------------- */
 
+    // Slim, human-shaped snow people in formal wear. Every figure has real
+    // mesh segments with shoulder, elbow, hip, knee, neck and waist joints so
+    // the band can play and the couples can dance with natural motion.
     const snowmanCoats = [std(0x7d2a2c, { roughness: 0.86 }), std(0x28523f, { roughness: 0.86 }), std(0x304b6b, { roughness: 0.86 })];
     const snowmanScarves = [std(0xd9c7a2, { roughness: 0.94 }), std(0xb6322c, { roughness: 0.9 }), std(0xd0a046, { roughness: 0.9 })];
     const coalMat = std(0x18120f, { roughness: 0.6 });
     const carrotMat = std(0xe07a30, { roughness: 0.55 });
-    const twigBrown = std(0x4c3322, { roughness: 0.92 });
     const snowmanHatMats = [std(0x2a2320, { roughness: 0.8 }), std(0x6d2228, { roughness: 0.88 }), std(0x2d3b4d, { roughness: 0.84 })];
+    const trouserMat = std(0x1b1d24, { roughness: 0.88 });
+    const shirtMat = std(0xf4f1e8, { roughness: 0.8 });
+    const hairMats = [std(0x2c1b12, { roughness: 0.92 }), std(0x4a3020, { roughness: 0.92 }), std(0x7a6a5a, { roughness: 0.92 }), std(0x1a1410, { roughness: 0.92 })];
+    const gownMats = [std(0x5b1f2e, { roughness: 0.82 }), std(0x23385a, { roughness: 0.82 }), std(0x2f4a34, { roughness: 0.82 })];
+    const ribbonMat = std(0x8c1f26, { roughness: 0.8 });
+    const bootMats = std(0x1e1510, { roughness: 0.7 });
 
-    function buildSnowman({ coatIdx = 0, scarfIdx = 0, hatStyle = 'top', seed = 1 } = {}) {
-      const g = new THREE.Group();
-      const coat = snowmanCoats[coatIdx];
-      const scarf = snowmanScarves[scarfIdx];
-      const hatMat = snowmanHatMats[seed % snowmanHatMats.length];
+    function createPersonRig({
+      skin = snowPlain,
+      coat = snowmanCoats[0],
+      trousers = trouserMat,
+      shirt = shirtMat,
+      hair = null,
+      hatMat = snowmanHatMats[0],
+      hatStyle = 'top',
+      formal = 'tux',
+      gown = null,
+      seed = 1,
+      snowFace = true,
+      scarf = null
+    } = {}) {
+      const root = new THREE.Group();
+      const hips = new THREE.Group();
+      hips.position.y = 0.52;
+      root.add(hips);
 
-      // Rounded snow body with snow "legs" peeking beneath the coat.
-      for (const lx of [-0.032, 0.032]) {
-        const leg = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), snowPlain);
-        leg.scale.set(0.86, 0.9, 0.94);
-        leg.position.set(lx, 0.042, 0);
-        g.add(leg);
+      // Pelvis block.
+      const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), formal === 'gown' ? (gown || coat) : trousers);
+      pelvis.scale.set(1.0, 0.72, 0.72);
+      hips.add(pelvis);
+
+      // Legs: hip pivot, thigh segment, knee pivot, shin segment and shoe.
+      const makeLeg = (side) => {
+        const leg = new THREE.Group();
+        leg.position.set(side * 0.05, 0, 0);
+        hips.add(leg);
+        const legMat = formal === 'gown' ? snowPlain : trousers;
+        leg.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.24, 0), 0.044, legMat, 8, 0.036));
+        const knee = new THREE.Group();
+        knee.position.set(0, -0.24, 0);
+        leg.add(knee);
+        knee.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.23, 0), 0.036, legMat, 8, 0.028));
+        const shoe = new THREE.Mesh(rbox(0.064, 0.04, 0.115, 0.016, 2), bootMats);
+        shoe.position.set(0, -0.245, 0.024);
+        knee.add(shoe);
+        return { leg, knee };
+      };
+      const legL = makeLeg(-1);
+      const legR = makeLeg(1);
+
+      // Torso group pivots at the waist.
+      const torso = new THREE.Group();
+      torso.position.set(0, 0.015, 0);
+      hips.add(torso);
+
+      const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.096, 0.31, 14, 2), coat);
+      jacket.position.y = 0.17;
+      jacket.scale.z = 0.62;
+      torso.add(jacket);
+      const shoulderCaps = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 8), coat);
+      shoulderCaps.scale.set(1.04, 0.42, 0.62);
+      shoulderCaps.position.y = 0.305;
+      torso.add(shoulderCaps);
+
+      if (formal === 'tux' || formal === 'band') {
+        // Formal jacket: shirt front, lapels, bow tie, buttons, tails.
+        const shirtFront = new THREE.Mesh(rbox(0.07, 0.2, 0.012, 0.004, 1), formal === 'band' ? shirt : shirt);
+        shirtFront.position.set(0, 0.225, 0.068);
+        torso.add(shirtFront);
+        for (const s of [-1, 1]) {
+          const lapel = new THREE.Mesh(rbox(0.034, 0.15, 0.014, 0.004, 1), coat);
+          lapel.position.set(s * 0.036, 0.25, 0.073);
+          lapel.rotation.z = s * 0.24;
+          torso.add(lapel);
+        }
+        const accent = scarf || ribbonMat;
+        const bowL = new THREE.Mesh(rbox(0.03, 0.026, 0.016, 0.007, 1), accent);
+        bowL.position.set(-0.022, 0.315, 0.07); bowL.rotation.z = 0.25; torso.add(bowL);
+        const bowR = new THREE.Mesh(rbox(0.03, 0.026, 0.016, 0.007, 1), accent);
+        bowR.position.set(0.022, 0.315, 0.07); bowR.rotation.z = -0.25; torso.add(bowR);
+        const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), accent);
+        bowKnot.position.set(0, 0.315, 0.074); torso.add(bowKnot);
+        for (let i = 0; i < 3; i++) {
+          const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), goldMat);
+          btn.position.set(0, 0.17 - i * 0.042, 0.072 - i * 0.004);
+          torso.add(btn);
+        }
+        if (formal === 'tux') {
+          for (const s of [-1, 1]) {
+            const tail = new THREE.Mesh(rbox(0.075, 0.16, 0.02, 0.008, 1), coat);
+            tail.position.set(s * 0.045, 0.025, -0.062);
+            tail.rotation.x = 0.16;
+            torso.add(tail);
+          }
+        }
+        if (scarf) {
+          const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.019, 6, 16), scarf);
+          wrap.rotation.x = Math.PI / 2;
+          wrap.position.y = 0.335;
+          torso.add(wrap);
+        }
+      } else {
+        // Formal evening gown: fitted bodice, full floor-length skirt, sash.
+        const dressMat = gown || coat;
+        const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.084, 0.2, 14), dressMat);
+        bodice.position.y = 0.225;
+        bodice.scale.z = 0.62;
+        torso.add(bodice);
+        const neckline = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.012, 6, 16), snowPlain);
+        neckline.rotation.x = Math.PI / 2;
+        neckline.position.y = 0.322;
+        torso.add(neckline);
+        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.25, 0.5, 20, 2, false), dressMat);
+        skirt.position.y = -0.005;
+        skirt.scale.z = 0.74;
+        torso.add(skirt);
+        const hem = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.018, 6, 22), dressMat);
+        hem.rotation.x = Math.PI / 2;
+        hem.position.y = -0.25;
+        hem.scale.z = 0.74;
+        torso.add(hem);
+        const sash = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 6, 16), goldMat);
+        sash.rotation.x = Math.PI / 2;
+        sash.position.y = 0.135;
+        sash.scale.z = 0.66;
+        torso.add(sash);
+        // Long evening gloves.
       }
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.075, mobile ? 10 : 14, mobile ? 8 : 10), snowPlain);
-      belly.scale.set(1.04, 0.95, 0.94);
-      belly.position.y = 0.105;
-      g.add(belly);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.05, mobile ? 10 : 14, mobile ? 8 : 10), snowPlain);
-      head.position.y = 0.222;
-      g.add(head);
 
-      // Coat wrapped around the middle, open at the collar, with sleeves, belt, buttons.
-      const coatBody = new THREE.Mesh(new THREE.SphereGeometry(0.079, mobile ? 10 : 14, mobile ? 8 : 10), coat);
-      coatBody.scale.set(1.05, 0.94, 0.93);
-      coatBody.position.y = 0.168;
-      g.add(coatBody);
-      const coatSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.086, 0.055, 12, 1, true), coat);
-      coatSkirt.position.y = 0.086;
-      g.add(coatSkirt);
-      // Lapels and buttons.
-      for (const s of [-1, 1]) {
-        const lapel = new THREE.Mesh(rbox(0.024, 0.055, 0.01, 0.004, 1), coat);
-        lapel.position.set(s * 0.02, 0.192, 0.07);
-        lapel.rotation.z = s * 0.28;
-        lapel.rotation.x = -0.2;
-        g.add(lapel);
-      }
-      for (let i = 0; i < 3; i++) {
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 6, 5), i === 1 ? goldMat : coalMat);
-        btn.position.set(0, 0.172 - i * 0.03, 0.077 - i * 0.006);
-        g.add(btn);
-      }
-      const belt = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.008, 5, 16), trimMat);
-      belt.rotation.x = Math.PI / 2;
-      belt.scale.set(1.03, 0.92, 1);
-      belt.position.y = 0.128;
-      g.add(belt);
+      // Arms: shoulder pivot, upper arm, elbow pivot, forearm, hand.
+      const makeArm = (side) => {
+        const arm = new THREE.Group();
+        arm.position.set(side * 0.125, 0.30, 0);
+        torso.add(arm);
+        arm.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.155, 0), 0.036, coat, 8, 0.030));
+        const elbow = new THREE.Group();
+        elbow.position.set(0, -0.155, 0);
+        arm.add(elbow);
+        elbow.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.145, 0), 0.030, coat, 8, 0.025));
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.031, 8, 6), formal === 'gown' ? snowPlain : (snowFace ? snowPlain : skin));
+        hand.position.set(0, -0.16, 0);
+        hand.scale.set(0.92, 1.05, 0.82);
+        elbow.add(hand);
+        return { arm, elbow };
+      };
+      const armL = makeArm(-1);
+      const armR = makeArm(1);
 
-      // Sleeves and twig hands.
-      for (const s of [-1, 1]) {
-        const sh = new THREE.Vector3(s * 0.066, 0.198, 0);
-        const el = new THREE.Vector3(s * 0.112, 0.168, 0.012);
-        const hand = new THREE.Vector3(s * 0.148, 0.198, 0.026);
-        g.add(limb(sh, el, 0.025, coat, 7, 0.022));
-        g.add(limb(el, hand, 0.02, coat, 7, 0.017));
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), snowPlain);
-        cap.position.copy(hand);
-        cap.scale.set(0.8, 0.8, 0.8);
-        g.add(cap);
-        for (let f = 0; f < 3; f++) {
-          const tip = hand.clone().add(new THREE.Vector3(s * (0.022 + f * 0.008), 0.008 + f * 0.008, (f - 1) * 0.014));
-          g.add(limb(hand, tip, 0.0045, twigBrown, 4, 0.0025));
+      // Neck and head group (nods, tilts, looks).
+      const head = new THREE.Group();
+      head.position.set(0, 0.35, 0);
+      torso.add(head);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.055, 10), snowFace ? snowPlain : skin);
+      neck.position.y = 0.012;
+      head.add(neck);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 12), snowFace ? snowPlain : skin);
+      skull.position.y = 0.094;
+      skull.scale.set(0.9, 1.06, 0.94);
+      head.add(skull);
+
+      if (snowFace) {
+        for (const s of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 5), coalMat);
+          eye.position.set(s * 0.026, 0.112, 0.064);
+          head.add(eye);
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), std(0xdf9384, { roughness: 0.85 }));
+          cheek.scale.set(1, 0.7, 0.35);
+          cheek.position.set(s * 0.042, 0.08, 0.056);
+          head.add(cheek);
+        }
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.062, 8), carrotMat);
+        nose.rotation.x = Math.PI / 2;
+        nose.position.set(0, 0.093, 0.098);
+        head.add(nose);
+        for (let i = 0; i < 4; i++) {
+          const a = -0.55 + i * 0.37;
+          const coal = new THREE.Mesh(new THREE.SphereGeometry(0.006, 5, 4), coalMat);
+          coal.position.set(Math.sin(a) * 0.03, 0.058 - Math.abs(a) * 0.005, 0.064 - Math.abs(a) * 0.006);
+          head.add(coal);
+        }
+      } else {
+        for (const s of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 6, 5), coalMat);
+          eye.position.set(s * 0.026, 0.104, 0.064);
+          head.add(eye);
+          if (hair) {
+            const brow = new THREE.Mesh(rbox(0.028, 0.006, 0.008, 0.002, 1), hair);
+            brow.position.set(s * 0.026, 0.122, 0.064);
+            brow.rotation.z = s * -0.12;
+            head.add(brow);
+          }
+        }
+        const noseH = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), skin);
+        noseH.position.set(0, 0.092, 0.076);
+        noseH.scale.set(0.8, 1, 1);
+        head.add(noseH);
+        if (hair) {
+          const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.083, 12, 8, 0, TAU, 0, Math.PI * 0.58), hair);
+          hairCap.position.y = 0.1;
+          hairCap.rotation.x = -0.25;
+          head.add(hairCap);
         }
       }
 
-      // Scarf, tail and fringe.
-      const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.017, 6, 18), scarf);
-      scarfRing.rotation.x = Math.PI / 2;
-      scarfRing.position.y = 0.202;
-      g.add(scarfRing);
-      const scarfTail = new THREE.Mesh(rbox(0.032, 0.085, 0.018, 0.007, 1), scarf);
-      scarfTail.position.set(0.03, 0.15, 0.058);
-      scarfTail.rotation.set(-0.12, 0.2, 0.15);
-      g.add(scarfTail);
-
-      // Face: coal eyes, carrot nose, smile and rosy cheeks.
-      for (const s of [-1, 1]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 6, 5), coalMat);
-        eye.position.set(s * 0.017, 0.235, 0.044);
-        g.add(eye);
-        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 5), std(0xdf9384, { roughness: 0.85 }));
-        cheek.scale.set(1, 0.7, 0.35);
-        cheek.position.set(s * 0.027, 0.218, 0.04);
-        g.add(cheek);
-      }
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.05, 8), carrotMat);
-      nose.rotation.x = Math.PI / 2;
-      nose.position.set(0, 0.228, 0.066);
-      g.add(nose);
-      for (let i = 0; i < 4; i++) {
-        const a = -0.55 + i * 0.37;
-        const coal = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 5, 4), coalMat);
-        coal.position.set(Math.sin(a) * 0.024, 0.205 - Math.abs(a) * 0.004, 0.044 - Math.abs(a) * 0.004);
-        g.add(coal);
-      }
-
-      // Hat.
+      // Headwear.
       if (hatStyle === 'top') {
-        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 16), hatMat);
-        brim.position.y = 0.266;
-        g.add(brim);
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.037, 0.072, 14), hatMat);
-        crown.position.y = 0.304;
-        g.add(crown);
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0375, 0.038, 0.016, 14, 1, true), scarf);
-        band.position.y = 0.277;
-        g.add(band);
-        const snowCap = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 5), snowPlain);
-        snowCap.scale.set(1, 0.25, 1);
-        snowCap.position.y = 0.34;
-        g.add(snowCap);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.016, 18), hatMat);
+        brim.position.y = 0.16;
+        head.add(brim);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.066, 0.115, 16), hatMat);
+        crown.position.y = 0.224;
+        head.add(crown);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.024, 16, 1, true), scarf || ribbonMat);
+        band.position.y = 0.18;
+        head.add(band);
+        const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 5), snowPlain);
+        capSnow.scale.set(1, 0.22, 1);
+        capSnow.position.y = 0.284;
+        head.add(capSnow);
       } else if (hatStyle === 'beanie') {
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 8, 0, TAU, 0, Math.PI * 0.58), hatMat);
-        dome.position.y = 0.25;
-        g.add(dome);
-        const brim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.013, 6, 16), scarf);
-        brim.rotation.x = Math.PI / 2;
-        brim.position.y = 0.252;
-        g.add(brim);
-        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), scarf);
-        pom.position.y = 0.306;
-        g.add(pom);
-      } else {
-        // Upside-down bucket hat.
-        const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.06, 14, 1, true), hatMat);
-        bucket.position.y = 0.285;
-        g.add(bucket);
-        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.008, 14), hatMat);
-        lid.position.y = 0.317;
-        g.add(lid);
-        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 5, 14, Math.PI), ironMat);
-        handle.position.y = 0.26;
-        g.add(handle);
-        const snowCap = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 5), snowPlain);
-        snowCap.scale.set(1, 0.26, 1);
-        snowCap.position.y = 0.324;
-        g.add(snowCap);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8, 0, TAU, 0, Math.PI * 0.58), hatMat);
+        dome.position.y = 0.112;
+        head.add(dome);
+        const brimB = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.019, 6, 18), scarf || hatMat);
+        brimB.rotation.x = Math.PI / 2;
+        brimB.position.y = 0.114;
+        head.add(brimB);
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), scarf || snowPlain);
+        pom.position.y = 0.192;
+        head.add(pom);
+      } else if (hatStyle === 'lady') {
+        // Small tilted formal hat with a feather and snow dusting.
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.018, 16), hatMat);
+        disc.position.set(0.03, 0.178, 0);
+        disc.rotation.z = -0.32;
+        head.add(disc);
+        const feather = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.115, 6), snowPlain);
+        feather.position.set(0.082, 0.24, 0);
+        feather.rotation.z = -0.45;
+        head.add(feather);
+      } else if (hatStyle === 'hairUp') {
+        if (hair) {
+          const bun = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), hair);
+          bun.position.set(0, 0.162, -0.055);
+          head.add(bun);
+          const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI), hair);
+          fringe.position.set(0, 0.132, 0.035);
+          fringe.rotation.x = -0.5;
+          head.add(fringe);
+        }
       }
-      return g;
+
+      return {
+        group: root,
+        joints: {
+          hips, torso, head,
+          armL: armL.arm, armLElbow: armL.elbow,
+          armR: armR.arm, armRElbow: armR.elbow,
+          legL: legL.leg, legLKnee: legL.knee,
+          legR: legR.leg, legRKnee: legR.knee
+        }
+      };
     }
 
-    function addSnowman({ x, z, rotY, scale = 1, coatIdx = 0, scarfIdx = 0, hatStyle = 'top', seed = 1 }) {
-      const g = buildSnowman({ coatIdx, scarfIdx, hatStyle, seed });
-      g.position.set(x, groundAt(x, z) - 0.004, z);
-      g.rotation.y = rotY;
-      g.scale.setScalar(scale);
-      group.add(g);
-      return g;
+    // Unit rig height is about 1.09 units; normalise it to the shared human
+    // reference so every figure sits at REF.human (0.40 globe units).
+    const PERSON_UNIT = (REF.human * 1.06) / 1.09;
+
+    function addSnowPerson({ x, z, rotY, scale = 1, ...opts }) {
+      const rig = createPersonRig({ snowFace: true, ...opts });
+      rig.group.scale.setScalar(PERSON_UNIT * scale);
+      rig.group.position.set(x, groundAt(x, z) - 0.004, z);
+      rig.group.rotation.y = rotY;
+      group.add(rig.group);
+      return rig;
     }
 
-    // One big snowman guards the left front; the right front is kept clear for
-    // the band, so the small extra snowman was retired to avoid crowding.
+    // One tall formal snowman guards the left front of the square.
+    addSnowPerson({
+      x: -0.24, z: 0.68, rotY: 0.28, scale: 1.04,
+      coat: snowmanCoats[2], hatMat: snowmanHatMats[0], hatStyle: 'top',
+      formal: 'tux', seed: 5, scarf: snowmanScarves[0]
+    });
 
-    /* ---------------- Small band playing in rhythm (front right) ---------------- */
+    /* ---------------- Small jointed band (front right) ---------------- */
 
-    // The stage stands in the open front-right snow, clear of the dancing
-    // couples and snowmen, turned toward the viewer so all three players read.
     const stageX = 0.62;
     const stageZ = 0.48;
     const stageY = groundAt(stageX, stageZ) - 0.01;
@@ -1166,19 +1296,18 @@ export default {
     stage.rotation.y = -0.38;
     stage.scale.setScalar(1.46);
     group.add(stage);
-    const platform = new THREE.Mesh(rbox(0.32, 0.036, 0.19, 0.012, 2), woodMat);
-    platform.position.y = 0.018;
+    const platform = new THREE.Mesh(rbox(0.36, 0.04, 0.22, 0.012, 2), woodMat);
+    platform.position.y = 0.02;
     stage.add(platform);
-    const apron = new THREE.Mesh(rbox(0.31, 0.055, 0.012, 0.006, 1), canopyGreen);
-    apron.position.set(0, 0.03, 0.097);
+    const apron = new THREE.Mesh(rbox(0.35, 0.06, 0.012, 0.006, 1), canopyGreen);
+    apron.position.set(0, 0.03, 0.112);
     stage.add(apron);
-    // Banked snow around the foot of the platform.
-    const stageSnow = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.036, 6, 20), snowPlain);
+    const stageSnow = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.036, 6, 20), snowPlain);
     stageSnow.rotation.x = Math.PI / 2;
-    stageSnow.scale.set(1.05, 0.42, 0.62);
+    stageSnow.scale.set(1.05, 0.42, 0.64);
     stageSnow.position.set(0, 0.004, 0);
     stage.add(stageSnow);
-    const stageTop = 0.036;
+    const stageTop = 0.04;
 
     const skinMats = [std(0xe0b08a, { roughness: 0.75 }), std(0xc78f68, { roughness: 0.75 }), std(0xeac3a0, { roughness: 0.75 }), std(0x9a6a4b, { roughness: 0.75 })];
     const musicianCoats = [std(0x5b2c3a, { roughness: 0.85 }), std(0x2e4a3d, { roughness: 0.85 }), std(0x3a4e6b, { roughness: 0.85 }), std(0x7a4a25, { roughness: 0.85 })];
@@ -1187,218 +1316,172 @@ export default {
     const drumMat = std(0x8c2a2a, { roughness: 0.6 });
     const drumSkinMat = std(0xe8dcc0, { roughness: 0.78 });
     const bowMat = std(0xd9c7a2, { roughness: 0.8 });
-    const darkTrousers = std(0x2a2622, { roughness: 0.9 });
-    const bootMats = std(0x1e1510, { roughness: 0.7 });
 
     const bandAnims = [];
+    const bandRigs = [];
+    // Person height inside stage space (stage itself is scaled 1.46).
+    const BAND_UNIT = (PERSON_UNIT * 0.92) / 1.46;
 
     function makeMusician({ lx, coatIdx, hatMat, instrument, seed }) {
-      const g = new THREE.Group();
+      const rig = createPersonRig({
+        coat: musicianCoats[coatIdx % musicianCoats.length],
+        hatMat,
+        hatStyle: instrument === 'fiddle' || instrument === 'accordion' ? 'lady' : 'top',
+        formal: 'band',
+        skin: skinMats[seed % skinMats.length],
+        hair: hairMats[seed % hairMats.length],
+        snowFace: false,
+        seed
+      });
+      const g = rig.group;
       g.position.set(lx, stageTop, 0);
-      g.rotation.y = 0.04 * (seed % 2 ? 1 : -1);
+      g.rotation.y = 0.06 * (seed % 2 ? 1 : -1);
+      g.scale.setScalar(BAND_UNIT);
       stage.add(g);
-      const coat = musicianCoats[coatIdx % musicianCoats.length];
-      const skin = skinMats[seed % skinMats.length];
-      const rndM = mulberry32(880 + seed * 17);
-
-      // Legs, boots and coat body.
-      for (const s of [-1, 1]) {
-        const foot = new THREE.Mesh(rbox(0.036, 0.02, 0.055, 0.008, 1), bootMats);
-        foot.position.set(s * 0.018, 0.01, 0.008);
-        g.add(foot);
-        g.add(limb(new THREE.Vector3(s * 0.018, 0.02, 0), new THREE.Vector3(s * 0.016, 0.085, 0), 0.013, darkTrousers, 6, 0.015));
-      }
-      const body = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), coat);
-      body.scale.set(0.042, 0.058, 0.03);
-      body.position.set(0, 0.118, 0.002);
-      g.add(body);
-      const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.052, 0.045, 10, 1, true), coat);
-      hem.position.y = 0.086;
-      g.add(hem);
-      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.009, 5, 12), seed % 2 ? snowmanScarves[0] : snowmanScarves[1]);
-      scarf.rotation.x = Math.PI / 2;
-      scarf.position.y = 0.158;
-      g.add(scarf);
-      // Head, nose, eyes and hat.
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin);
-      head.position.set(0, 0.186, 0.002);
-      g.add(head);
-      const noseM = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), skin);
-      noseM.position.set(0, 0.184, 0.026);
-      g.add(noseM);
-      for (const s of [-1, 1]) {
-        const eyeM = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 5, 4), coalMat);
-        eyeM.position.set(s * 0.009, 0.193, 0.021);
-        g.add(eyeM);
-      }
-      const brimH = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.008, 12), hatMat);
-      brimH.position.y = 0.208;
-      g.add(brimH);
-      const crownH = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.035, 12), hatMat);
-      crownH.position.y = 0.228;
-      g.add(crownH);
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), snowPlain);
-      pom.position.y = 0.252;
-      g.add(pom);
+      bandRigs.push(g);
+      const J = rig.joints;
 
       if (instrument === 'fiddle') {
-        // Fiddle tucked under the chin, left hand on the neck.
-        const fiddle = new THREE.Mesh(rbox(0.034, 0.05, 0.015, 0.012, 2), fiddleMat);
-        fiddle.position.set(-0.036, 0.132, 0.036);
-        fiddle.rotation.set(0.15, 0.25, 0.82);
+        // Fiddle tucked under the chin, held by the raised left hand.
+        const fiddle = new THREE.Mesh(rbox(0.07, 0.1, 0.03, 0.02, 2), fiddleMat);
+        fiddle.position.set(-0.045, 0.3, 0.085);
+        fiddle.rotation.set(0.12, 0.3, 0.9);
         g.add(fiddle);
-        const neck = new THREE.Mesh(rbox(0.011, 0.06, 0.009, 0.003, 1), fiddleMat);
-        neck.position.set(-0.075, 0.156, 0.036);
-        neck.rotation.z = 0.82;
-        g.add(neck);
-        g.add(limb(new THREE.Vector3(-0.04, 0.152, 0), new THREE.Vector3(-0.054, 0.132, 0.028), 0.018, coat, 6, 0.015));
-        g.add(limb(new THREE.Vector3(-0.054, 0.132, 0.028), new THREE.Vector3(-0.078, 0.153, 0.035), 0.015, coat, 6, 0.012));
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), snowPlain);
-        hand.position.set(-0.08, 0.155, 0.036);
-        g.add(hand);
-        // Bow arm group: shoulder pivot with sleeve, mitten and bow.
-        const bowArm = new THREE.Group();
-        bowArm.position.set(0.038, 0.15, 0.004);
-        const sleeve = limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.03, -0.028, 0.034), 0.016, coat, 6, 0.014);
-        bowArm.add(sleeve);
-        const hand2 = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), snowPlain);
-        hand2.position.set(0.032, -0.028, 0.036);
-        bowArm.add(hand2);
-        const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.15, 5), bowMat);
-        bow.position.set(0.008, -0.006, 0.064);
-        bow.rotation.z = 1.05;
-        bow.rotation.y = 0.35;
-        bowArm.add(bow);
-        const bowHair = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.145, 4), snowPlain);
-        bowHair.position.set(0.016, -0.008, 0.069);
-        bowHair.rotation.z = 1.05;
-        bowHair.rotation.y = 0.35;
-        bowArm.add(bowHair);
-        g.add(bowArm);
-        bandAnims.push({ type: 'bow', node: bowArm, baseZ: 0, phase: 0 });
+        const neckF = new THREE.Mesh(rbox(0.022, 0.13, 0.018, 0.006, 1), fiddleMat);
+        neckF.position.set(-0.105, 0.33, 0.085);
+        neckF.rotation.z = 0.9;
+        g.add(neckF);
+        J.armL.rotation.set(-1.22, 0, -0.48);
+        J.armLElbow.rotation.set(-1.25, 0, 0.35);
+        // Bow held in the right hand, angled across the strings.
+        const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.27, 5), bowMat);
+        bow.position.set(0, -0.23, 0.06);
+        bow.rotation.x = 1.1;
+        bow.rotation.z = 0.25;
+        J.armRElbow.add(bow);
+        const bowHair = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.26, 4), snowPlain);
+        bowHair.position.set(0, -0.225, 0.046);
+        bowHair.rotation.x = 1.1;
+        bowHair.rotation.z = 0.25;
+        J.armRElbow.add(bowHair);
+        bandAnims.push({ type: 'fiddle', rig, phase: 0 });
       } else if (instrument === 'accordion') {
-        // Accordion: two end blocks and animated bellows between the hands.
-        const blockL = new THREE.Mesh(rbox(0.022, 0.046, 0.036, 0.006, 1), std(0x8c2228, { roughness: 0.5 }));
-        blockL.position.set(-0.036, 0.128, 0.036);
-        g.add(blockL);
-        const blockR = new THREE.Mesh(rbox(0.022, 0.046, 0.036, 0.006, 1), std(0x8c2228, { roughness: 0.5 }));
-        blockR.position.set(0.036, 0.128, 0.036);
-        g.add(blockR);
-        const bellows = new THREE.Mesh(rbox(0.04, 0.042, 0.03, 0.003, 1), std(0xe0c48a, { roughness: 0.75 }));
-        bellows.position.set(0, 0.128, 0.036);
-        g.add(bellows);
-        for (const s of [-1, 1]) {
-          g.add(limb(new THREE.Vector3(s * 0.04, 0.15, 0), new THREE.Vector3(s * 0.038, 0.128, 0.03), 0.017, coat, 6, 0.014));
-          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), snowPlain);
-          hand.position.set(s * 0.038, 0.126, 0.038);
-          g.add(hand);
-        }
-        bandAnims.push({ type: 'bellows', node: bellows, baseScaleX: 1, phase: 0.4 });
+        // Accordion held in front; the bellows pump with both arms.
+        const acc = new THREE.Group();
+        acc.position.set(0, 0.2, 0.1);
+        g.add(acc);
+        const blockL = new THREE.Mesh(rbox(0.038, 0.085, 0.06, 0.01, 1), std(0x8c2228, { roughness: 0.5 }));
+        blockL.position.x = -0.045;
+        acc.add(blockL);
+        const blockR = new THREE.Mesh(rbox(0.038, 0.085, 0.06, 0.01, 1), std(0x8c2228, { roughness: 0.5 }));
+        blockR.position.x = 0.045;
+        acc.add(blockR);
+        const bellows = new THREE.Mesh(rbox(0.07, 0.075, 0.052, 0.004, 1), std(0xe0c48a, { roughness: 0.75 }));
+        acc.add(bellows);
+        bandAnims.push({ type: 'accordion', rig, bellows, phase: 0.4 });
       } else if (instrument === 'drum') {
-        // Snare drum on a small stand in front, two animated stick arms.
-        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.06, 6), ironMat);
-        stand.position.set(0, 0.045, 0.045);
+        // Snare drum on a stand in front; sticks in both hands.
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.13, 6), ironMat);
+        stand.position.set(0, 0.1, 0.11);
         g.add(stand);
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.034, 14), drumMat);
-        drum.position.set(0, 0.086, 0.045);
-        drum.rotation.x = 0.28;
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.052, 16), drumMat);
+        drum.position.set(0, 0.185, 0.11);
+        drum.rotation.x = 0.32;
         g.add(drum);
-        const skin = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.004, 14), drumSkinMat);
-        skin.position.set(0, 0.088, 0.05);
-        skin.rotation.x = 0.28;
+        const skin = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.006, 16), drumSkinMat);
+        skin.position.set(0, 0.189, 0.118);
+        skin.rotation.x = 0.32;
         g.add(skin);
         for (const s of [-1, 1]) {
-          const stickArm = new THREE.Group();
-          stickArm.position.set(s * 0.044, 0.15, 0.006);
-          stickArm.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(s * 0.02, -0.03, 0.03), 0.016, coat, 6, 0.014));
-          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), snowPlain);
-          hand.position.set(s * 0.02, -0.03, 0.032);
-          stickArm.add(hand);
-          const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.0022, 0.095, 5), bowMat);
-          stick.position.set(s * 0.006, -0.004, 0.062);
-          stick.rotation.x = 1.15;
-          stick.rotation.z = s * 0.35;
-          stickArm.add(stick);
-          g.add(stickArm);
-          bandAnims.push({ type: 'drum', node: stickArm, base: 0, phase: s > 0 ? 0 : Math.PI });
+          const elbow = s < 0 ? J.armLElbow : J.armRElbow;
+          const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0035, 0.17, 5), bowMat);
+          stick.position.set(0, -0.19, 0.09);
+          stick.rotation.x = 1.25;
+          stick.rotation.z = s * 0.3;
+          elbow.add(stick);
         }
+        bandAnims.push({ type: 'drum', rig, phase: 0 });
       } else {
-        // Horn player: static arms holding a brass trumpet; head nods to the beat.
-        for (const s of [-1, 1]) {
-          g.add(limb(new THREE.Vector3(s * 0.04, 0.15, 0), new THREE.Vector3(s * 0.028, 0.132, 0.034), 0.016, coat, 6, 0.013));
-          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), snowPlain);
-          hand.position.set(s * 0.026, 0.13, 0.038);
-          g.add(hand);
-        }
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.1, 8), brassMat);
+        // Horn player: trumpet at the lips, both hands raised.
+        const trumpet = new THREE.Group();
+        trumpet.position.set(0, 0.1, 0.085);
+        trumpet.rotation.x = -0.12;
+        g.add(trumpet);
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.17, 8), brassMat);
         tube.rotation.x = Math.PI / 2;
-        tube.position.set(0, 0.128, 0.078);
-        g.add(tube);
-        const bell = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.04, 10, 1, true), brassMat);
+        tube.position.z = 0.05;
+        trumpet.add(tube);
+        const bell = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.065, 12, 1, true), brassMat);
         bell.rotation.x = -Math.PI / 2;
-        bell.position.set(0, 0.13, 0.145);
-        g.add(bell);
-        const nodParts = new THREE.Group();
-        const head2 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), skin);
-        head2.position.set(0, 0.186, 0.002);
-        nodParts.add(head2);
-        const hat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.026, 12), hatMat);
-        hat2.position.set(0, 0.214, 0.0);
-        nodParts.add(hat2);
-        g.add(nodParts);
-        bandAnims.push({ type: 'nod', node: nodParts, baseY: 0.186, phase: 1.1 });
+        bell.position.z = 0.16;
+        trumpet.add(bell);
+        bandAnims.push({ type: 'horn', rig, phase: 1.1 });
       }
-      return g;
+      return rig;
     }
 
-    makeMusician({ lx: -0.1, coatIdx: 0, hatMat: musicianHats[0], instrument: 'fiddle', seed: 1 });
+    makeMusician({ lx: -0.115, coatIdx: 0, hatMat: musicianHats[0], instrument: 'fiddle', seed: 1 });
     makeMusician({ lx: 0.0, coatIdx: 2, hatMat: musicianHats[2], instrument: 'drum', seed: 3 });
-    makeMusician({ lx: 0.1, coatIdx: 3, hatMat: musicianHats[3], instrument: 'horn', seed: 4 });
+    makeMusician({ lx: 0.115, coatIdx: 3, hatMat: musicianHats[3], instrument: 'horn', seed: 4 });
 
-    /* ---------------- Snowman couples slow-dancing ---------------- */
+    /* ---------------- Jointed formal snow couples waltzing ---------------- */
 
     const couples = [];
-    function addCouple({ x, z, rotY, phase = 0, scale = 1.3, variant = 0 }) {
+    function addCouple({ x, z, rotY, phase = 0, scale = 0.95, variant = 0 }) {
       const couple = new THREE.Group();
       const baseY = Math.max(groundAt(x, z), PLAZA.y) + 0.004;
       couple.position.set(x, baseY, z);
       couple.rotation.y = rotY;
 
-      // Two dressed snowmen turned toward each other like ballroom partners.
-      const gent = buildSnowman({
-        coatIdx: variant ? 2 : 0,
-        scarfIdx: variant ? 1 : 0,
+      const unit = PERSON_UNIT * scale;
+      const gent = createPersonRig({
+        snowFace: true,
+        coat: snowmanCoats[variant ? 2 : 0],
+        hatMat: snowmanHatMats[variant ? 2 : 0],
         hatStyle: 'top',
-        seed: 2 + variant * 3
+        formal: 'tux',
+        seed: 2 + variant * 3,
+        scarf: snowmanScarves[variant ? 1 : 0]
       });
-      gent.position.set(-0.06, 0.008, 0.012);
-      gent.rotation.y = 0.6;
-      mergeStaticMeshes(gent, { vertexColorSimple: true });
+      gent.group.scale.setScalar(unit);
+      gent.group.position.set(-0.105, 0, 0.02);
+      gent.group.rotation.y = 0.75;
 
-      const lady = buildSnowman({
-        coatIdx: variant ? 0 : 1,
-        scarfIdx: variant ? 2 : 1,
-        hatStyle: 'beanie',
-        seed: 3 + variant * 3
+      const lady = createPersonRig({
+        snowFace: true,
+        coat: snowmanCoats[variant ? 0 : 1],
+        gown: gownMats[variant ? 0 : 1],
+        hatMat: snowmanHatMats[variant ? 1 : 2],
+        hatStyle: 'lady',
+        formal: 'gown',
+        seed: 3 + variant * 3,
+        scarf: snowmanScarves[variant ? 2 : 1]
       });
-      lady.position.set(0.062, 0, -0.006);
-      lady.rotation.y = -0.6;
-      mergeStaticMeshes(lady, { vertexColorSimple: true });
+      lady.group.scale.setScalar(unit * 0.96);
+      lady.group.position.set(0.105, 0, -0.02);
+      lady.group.rotation.y = -0.75;
 
-      couple.add(gent, lady);
-      couple.scale.setScalar(scale * 1.16);
-      // Keep each partner out of the outer merge so the pair can sway apart
-      // and together while they dance.
-      couple.userData = {
-        baseX: x, baseZ: z, baseY, baseRot: rotY, phase,
-        gent, lady, gentRot: gent.rotation.y, ladyRot: lady.rotation.y
-      };
+      // Classic waltz hold: his right hand at her back, his left holding her
+      // right hand out to the side, her left hand resting on his shoulder.
+      const g = gent.joints;
+      const l = lady.joints;
+      g.armR.rotation.set(-0.25, 0, 1.0);
+      g.armRElbow.rotation.set(-0.55, 0, -0.35);
+      g.armL.rotation.set(-0.85, 0, -0.36);
+      g.armLElbow.rotation.set(-0.45, 0, 0.2);
+      l.armL.rotation.set(-1.0, 0, 0.42);
+      l.armLElbow.rotation.set(-1.15, 0, -0.4);
+      l.armR.rotation.set(-0.78, 0, 0.52);
+      l.armRElbow.rotation.set(-0.4, 0, -0.15);
+
+      couple.add(gent.group, lady.group);
+      couple.userData = { baseX: x, baseZ: z, baseY, baseRot: rotY, phase, gent, lady };
       group.add(couple);
       couples.push(couple);
       return couple;
     }
-    addCouple({ x: 0.0, z: 0.44, rotY: 0.38, phase: 0, scale: 1.28, variant: 0 });
-    addCouple({ x: -0.17, z: 0.17, rotY: -0.4, phase: 2.1, scale: 1.2, variant: 1 });
+    addCouple({ x: 0.0, z: 0.44, rotY: 0.38, phase: 0, scale: 0.95, variant: 0 });
+    addCouple({ x: -0.17, z: 0.17, rotY: -0.4, phase: 2.1, scale: 0.9, variant: 1 });
 
     /* ---------------- Chimney smoke (soft, looping sprites) ---------------- */
 
@@ -1435,39 +1518,107 @@ export default {
       star.scale.setScalar(starPulse);
       star.rotation.z = 0.12 * Math.sin(time * 0.9);
 
-      // The band plays in rhythm: about 108 beats a minute.
+      // The band plays in rhythm (about 108 beats a minute) with jointed
+      // arms, elbows, knees and heads instead of sliding whole figures.
       const beat = time * 1.8 * Math.PI;
       for (const anim of bandAnims) {
-        if (anim.type === 'bow') {
-          // Long, clear bow strokes at double time.
-          anim.node.rotation.z = 0.06 + Math.sin(beat * 2.0) * 0.36;
-          anim.node.rotation.x = -0.1 + Math.cos(beat * 2.0) * 0.15;
-        } else if (anim.type === 'bellows') {
-          anim.node.scale.x = 1 + 0.46 * Math.abs(Math.sin(beat * 0.75)) + 0.07 * Math.sin(beat * 1.5);
+        const J = anim.rig.joints;
+        const sway = Math.sin(beat * 0.5 + anim.phase);
+        J.hips.position.y = 0.52 + 0.009 * Math.abs(Math.sin(beat + anim.phase));
+        J.hips.rotation.z = sway * 0.045;
+        J.torso.rotation.y = sway * 0.1;
+        J.torso.rotation.x = 0.02 + 0.03 * Math.abs(Math.sin(beat * 0.5 + anim.phase));
+        J.legL.rotation.x = -0.06 * Math.max(0, Math.sin(beat + anim.phase));
+        J.legR.rotation.x = 0.05 * Math.max(0, Math.sin(beat + anim.phase + 0.5));
+        J.legLKnee.rotation.x = 0.16 * Math.max(0, Math.sin(beat + anim.phase));
+        J.legRKnee.rotation.x = 0.13 * Math.max(0, Math.sin(beat + anim.phase + 0.5));
+
+        if (anim.type === 'fiddle') {
+          // Long, clear bow strokes at double time; chin and head keep time.
+          const stroke = Math.sin(beat * 2.0);
+          J.armR.rotation.x = -0.42 + 0.2 * stroke;
+          J.armR.rotation.z = 0.42 + 0.42 * stroke;
+          J.armRElbow.rotation.x = -1.05 + 0.45 * stroke;
+          J.armRElbow.rotation.z = 0.28 * stroke;
+          J.head.rotation.z = 0.2 + 0.05 * Math.sin(beat * 0.5);
+          J.head.rotation.x = 0.08 + 0.035 * Math.sin(beat * 2.0);
+        } else if (anim.type === 'accordion') {
+          // Both arms squeeze the bellows in and out; head dips with the tune.
+          const pump = 0.5 + 0.5 * Math.sin(beat * 1.5 + 0.4);
+          J.armL.rotation.set(-0.95 - 0.14 * pump, 0, -0.3 + 0.06 * pump);
+          J.armR.rotation.set(-0.95 - 0.14 * (1 - pump), 0, 0.3 - 0.06 * (1 - pump));
+          J.armLElbow.rotation.x = -1.0 - 0.1 * pump;
+          J.armRElbow.rotation.x = -1.0 - 0.1 * (1 - pump);
+          J.head.rotation.x = 0.14 + 0.1 * Math.sin(beat * 0.5 + 0.4);
+          J.head.rotation.z = 0.1 * Math.sin(beat * 0.5);
+          anim.bellows.scale.x = 0.72 + 1.0 * pump;
         } else if (anim.type === 'drum') {
-          // Sticks lift high and strike the skin on the beat.
-          anim.node.rotation.x = 0.2 + 0.54 * Math.max(0, Math.sin(beat * 2.0 + anim.phase));
-          anim.node.rotation.z = (anim.phase ? -1 : 1) * (0.08 + 0.16 * Math.sin(beat * 2.0 + anim.phase));
-        } else if (anim.type === 'nod') {
-          anim.node.position.y = anim.baseY + 0.012 * Math.abs(Math.sin(beat + 0.6));
-          anim.node.rotation.x = 0.19 * Math.sin(beat + 0.6);
-          anim.node.rotation.z = 0.08 * Math.sin(beat * 0.5);
+          // Alternating stick hits; shoulders and elbows drive the motion.
+          const hitL = Math.max(0, Math.sin(beat * 2.0));
+          const hitR = Math.max(0, Math.sin(beat * 2.0 + Math.PI));
+          J.armL.rotation.set(-0.55 - 0.4 * hitL, 0, -0.24);
+          J.armR.rotation.set(-0.55 - 0.4 * hitR, 0, 0.24);
+          J.armLElbow.rotation.set(-0.95 - 0.5 * hitL, 0, 0.12);
+          J.armRElbow.rotation.set(-0.95 - 0.5 * hitR, 0, -0.12);
+          J.head.rotation.x = 0.1 * Math.sin(beat * 2.0);
+          J.head.rotation.z = 0.06 * Math.sin(beat * 0.5);
+        } else if (anim.type === 'horn') {
+          // Arms hold the trumpet to the lips; knees bounce and head nods.
+          const pulse = 0.5 + 0.5 * Math.sin(beat);
+          J.armL.rotation.set(-1.12, 0, -0.52);
+          J.armR.rotation.set(-1.12, 0, 0.52);
+          J.armLElbow.rotation.x = -1.38;
+          J.armRElbow.rotation.x = -1.38;
+          J.head.rotation.x = -0.16 + 0.17 * Math.sin(beat + 0.6);
+          J.head.rotation.z = 0.08 * Math.sin(beat * 0.5);
+          J.hips.rotation.z = sway * 0.08;
+          J.torso.rotation.x = -0.03 - 0.06 * pulse;
         }
       }
 
-      // Snowman couples sway, turn and dip in a slow waltz around the square.
+      // Snow couples waltz with jointed steps, swaying torsos and dipping heads.
       for (const couple of couples) {
-        const { baseX, baseZ, baseY, baseRot, phase, gent, lady, gentRot, ladyRot } = couple.userData;
+        const { baseX, baseZ, baseY, baseRot, phase, gent, lady } = couple.userData;
         const waltz = time * 1.15 + phase;
         couple.rotation.y = baseRot + Math.sin(waltz * 0.5) * 0.62;
-        couple.rotation.z = Math.sin(waltz) * 0.045;
+        couple.rotation.z = Math.sin(waltz) * 0.032;
         couple.position.x = baseX + Math.sin(waltz * 0.5) * 0.03;
         couple.position.z = baseZ + Math.cos(waltz * 0.5) * 0.022;
-        couple.position.y = baseY + Math.abs(Math.sin(waltz)) * 0.008;
-        gent.rotation.y = gentRot + Math.sin(waltz) * 0.16;
-        lady.rotation.y = ladyRot - Math.sin(waltz) * 0.16;
+        couple.position.y = baseY + Math.abs(Math.sin(waltz)) * 0.006;
+
+        const g = gent.joints;
+        const l = lady.joints;
+        const step = Math.sin(waltz);
+        const stepL = Math.sin(waltz + 1.2);
+        const lift = Math.abs(Math.sin(waltz * 0.5));
+        g.hips.position.y = 0.52 + 0.012 * lift;
+        l.hips.position.y = 0.52 + 0.01 * Math.abs(Math.sin(waltz * 0.5 + 0.5));
+        g.hips.rotation.z = step * 0.06;
+        l.hips.rotation.z = -step * 0.05;
+        g.torso.rotation.y = Math.sin(waltz) * 0.12;
+        l.torso.rotation.y = -Math.sin(waltz + 0.4) * 0.09;
+        g.torso.rotation.x = 0.03 + 0.05 * lift;
+        l.torso.rotation.x = -0.02 - 0.04 * lift;
+        g.head.rotation.z = 0.1 + 0.05 * Math.sin(waltz * 0.5);
+        g.head.rotation.y = 0.16 + 0.06 * step;
+        l.head.rotation.z = -0.08 - 0.06 * Math.sin(waltz * 0.5 + 0.4);
+        l.head.rotation.y = -0.16 - 0.06 * step;
+        // Stepping legs with bent knees.
+        g.legL.rotation.x = -0.24 * Math.max(0, step);
+        g.legR.rotation.x = 0.2 * Math.max(0, -step);
+        g.legLKnee.rotation.x = 0.34 * Math.max(0, step);
+        g.legRKnee.rotation.x = 0.28 * Math.max(0, -step);
+        l.legL.rotation.x = -0.16 * Math.max(0, stepL);
+        l.legR.rotation.x = 0.14 * Math.max(0, -stepL);
+        l.legLKnee.rotation.x = 0.22 * Math.max(0, stepL);
+        l.legRKnee.rotation.x = 0.18 * Math.max(0, -stepL);
+        // Arms breathe gently around the dance hold.
+        g.armL.rotation.z = -0.36 + 0.04 * Math.sin(waltz);
+        l.armR.rotation.z = 0.52 + 0.05 * Math.sin(waltz + 0.7);
+        g.armRElbow.rotation.x = -0.55 + 0.06 * step;
       }
 
+      // Chimney smoke drifts up and fades.
       // Chimney smoke drifts up and fades.
       for (const smoke of smokeSprites) {
         const p = (time * 0.16 + smoke.userData.phase) % 1;
@@ -1480,8 +1631,7 @@ export default {
 
     /* ---------------- Merge static meshes ---------------- */
 
-    const dynamic = new Set([...couples, star]);
-    for (const anim of bandAnims) dynamic.add(anim.node);
+    const dynamic = new Set([...couples, star, ...bandRigs]);
     mergeStaticMeshes(group, {
       vertexColorSimple: true,
       skip: (mesh) => {

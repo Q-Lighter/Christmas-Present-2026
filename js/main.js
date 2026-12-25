@@ -576,6 +576,7 @@ async function init() {
 
     snowglobe = createSnowglobe({ mats, quality, lights });
     scene.add(snowglobe.group);
+    window.__dbg = { snowglobe, scene, camera, lights, mats, quality };
 
     letter3d = createLetter({ mats, quality });
     scene.add(letter3d.group);

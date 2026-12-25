@@ -809,13 +809,20 @@ export default {
     silDotGeo.scale(0.85, 1.25, 0.78);
     const silLegGeo = new THREE.CylinderGeometry(0.0054, 0.0044, LEG_LEN, 5);
     silLegGeo.translate(0, -LEG_LEN * 0.5, 0);
+    // Swinging arms: a shoulder-to-hand segment on each side with its own
+    // pivot at the shoulder, counter-swinging the legs like a real walk.
+    const silArmGeo = new THREE.CylinderGeometry(0.0042, 0.0034, 0.023, 5);
+    silArmGeo.translate(0, -0.0115, 0);
     const silDots = new THREE.InstancedMesh(silDotGeo, silMat, SIL_COUNT);
     const silLegs = new THREE.InstancedMesh(silLegGeo, silMat, SIL_COUNT * 2);
+    const silArms = new THREE.InstancedMesh(silArmGeo, silMat, SIL_COUNT * 2);
     silDots.frustumCulled = false;
     silLegs.frustumCulled = false;
+    silArms.frustumCulled = false;
     silDots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     silLegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    group.add(silDots, silLegs);
+    silArms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(silDots, silLegs, silArms);
 
     // Traveller accessories, all the same pure black: a small rolling case
     // trailing behind a walker, a backpack bump on the back, and a child
@@ -861,7 +868,7 @@ export default {
     const silPacks = new THREE.InstancedMesh(silPackGeo, silMat, Math.max(1, packCount));
     const silChildDots = new THREE.InstancedMesh(silChildDotGeo, silMat, Math.max(1, childCount));
     const silChildLegs = new THREE.InstancedMesh(silChildLegGeo, silMat, Math.max(1, childCount * 2));
-    const silExtras = [silCases, silHandles, silPacks, silChildDots, silChildLegs];
+    const silExtras = [silCases, silHandles, silPacks, silChildDots, silChildLegs, silArms];
     for (const extra of silExtras) {
       extra.frustumCulled = false;
       extra.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1037,9 +1044,9 @@ export default {
 
         silS.setScalar(p.scale);
 
-        // Two thin legs swinging out of phase from the hip.
+        // Two thin legs swinging forward and back from the hip joint.
         for (const side of [-1, 1]) {
-          silE.set(0, heading, side > 0 ? swing : -swing, 'YXZ');
+          silE.set(side > 0 ? -swing * 0.8 : swing * 0.8, heading, side * 0.045, 'YXZ');
           silQ.setFromEuler(silE);
           silP.set(
             x + side * 0.0055 * p.scale * sh,
@@ -1049,6 +1056,21 @@ export default {
           silM.compose(silP, silQ, silS);
           silLegs.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), silM);
         }
+        // Two arms counter-swinging from the shoulder joints.
+        const armSwing = Math.sin(stridePhase) * 0.62;
+        for (const side of [-1, 1]) {
+          silE.set(side > 0 ? armSwing * 0.75 : -armSwing * 0.75, heading, side * 0.1, 'YXZ');
+          silQ.setFromEuler(silE);
+          silP.set(
+            x + side * 0.0105 * p.scale * ch,
+            hipY + 0.028 * p.scale,
+            z - side * 0.0105 * p.scale * sh
+          );
+          silS.setScalar(p.scale);
+          silM.compose(silP, silQ, silS);
+          silArms.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), silM);
+        }
+        silS.setScalar(p.scale);
 
         // The dark dot body above the hips.
         silE.set(0, heading, 0, 'YXZ');

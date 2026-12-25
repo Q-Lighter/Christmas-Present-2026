@@ -1041,17 +1041,30 @@ export default {
       snowman.add(limb(new THREE.Vector3(-0.162, 0.188, 0.022), new THREE.Vector3(-0.182, 0.162, 0.03), 0.0038, snowmanTwig, 4, 0.002));
     }
 
-    // Waving twig arm: its own pivot group so it can swing.
+    // Waving twig arm with two joints: a shoulder group and an elbow group,
+    // so the upper twig and the twig hand swing on separate, offset pivots.
     const waveArm = new THREE.Group();
+    const waveElbow = new THREE.Group();
     {
       waveArm.position.set(0.07, 0.235, 0.0);
       snowman.add(waveArm);
+      // Upper twig from shoulder to elbow.
+      const upperArm = new THREE.Group();
+      waveArm.add(upperArm);
+      upperArm.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.07, 0, 0), 0.0085, snowmanTwig, 6, 0.0065));
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.0092, 7, 5), snowmanTwig);
+      elbowJoint.position.set(0.07, 0, 0);
+      upperArm.add(elbowJoint);
+      mergeStaticMeshes(upperArm);
+      // Forearm and twig fingers from the elbow joint.
+      waveElbow.position.set(0.07, 0, 0);
+      waveArm.add(waveElbow);
       const armGroup = new THREE.Group();
-      waveArm.add(armGroup);
-      armGroup.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.12, 0, 0), 0.008, snowmanTwig, 6, 0.0045));
-      armGroup.add(limb(new THREE.Vector3(0.12, 0, 0), new THREE.Vector3(0.158, 0.03, 0.012), 0.0042, snowmanTwig, 5, 0.0024));
-      armGroup.add(limb(new THREE.Vector3(0.12, 0, 0), new THREE.Vector3(0.152, -0.028, 0.02), 0.004, snowmanTwig, 5, 0.0022));
-      armGroup.add(limb(new THREE.Vector3(0.12, 0, 0), new THREE.Vector3(0.162, 0.005, -0.02), 0.004, snowmanTwig, 5, 0.0022));
+      waveElbow.add(armGroup);
+      armGroup.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.06, 0, 0), 0.0062, snowmanTwig, 6, 0.0042));
+      armGroup.add(limb(new THREE.Vector3(0.06, 0, 0), new THREE.Vector3(0.098, 0.03, 0.012), 0.0042, snowmanTwig, 5, 0.0024));
+      armGroup.add(limb(new THREE.Vector3(0.06, 0, 0), new THREE.Vector3(0.092, -0.028, 0.02), 0.004, snowmanTwig, 5, 0.0022));
+      armGroup.add(limb(new THREE.Vector3(0.06, 0, 0), new THREE.Vector3(0.102, 0.005, -0.02), 0.004, snowmanTwig, 5, 0.0022));
       mergeStaticMeshes(armGroup);
       waveArm.rotation.z = 0.82;
       waveArm.rotation.x = 0.1;
@@ -1101,10 +1114,18 @@ export default {
     /* ---------------- Animation ---------------- */
 
     function update(time) {
-      // Snowman waves with a clear side-to-side swing.
-      waveArm.rotation.z = 0.82 + 0.36 * Math.sin(time * 3.4);
+      // Snowman waves with a clear side-to-side swing: shoulder leads, the
+      // elbow follows a little later, and the head tilts with each wave.
+      const wave = Math.sin(time * 3.4);
+      waveArm.rotation.z = 0.82 + 0.34 * wave;
       waveArm.rotation.x = 0.1 + 0.06 * Math.sin(time * 1.7);
-
+      waveElbow.rotation.z = 0.18 + 0.32 * Math.sin(time * 3.4 - 0.7);
+      waveElbow.rotation.x = 0.14 * Math.sin(time * 1.7 - 0.5);
+      if (typeof head !== 'undefined' && head) {
+        head.rotation.x = -0.32 + 0.05 * Math.sin(time * 1.7);
+        head.rotation.z = 0.07 * Math.sin(time * 3.4 - 0.4);
+      }
+      snowman.rotation.z = 0.022 * Math.sin(time * 1.7);
     }
 
     /* ---------------- Merge static meshes ---------------- */

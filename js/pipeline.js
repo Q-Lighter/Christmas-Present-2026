@@ -248,6 +248,7 @@ export class Pipeline {
     this.camera = camera;
     this.mobile = mobile;
     this.physical = { vw: 1, vh: 1, cw: 1, ch: 1 };
+    this.ready = false;
 
     // HDR target for scene rendering. Phone tier keeps one 8-bit-style final
     // pass only: no bloom chain, no separate grade pass.
@@ -274,7 +275,7 @@ export class Pipeline {
 
     if (!mobile) {
       this.bokehPass = new BokehPass(scene, camera, {
-        focus: 9.3,
+        focus: options.focusDistance ?? 9.3,
         aperture: 0.00016,
         maxblur: 0.0042
       });
@@ -329,6 +330,13 @@ export class Pipeline {
     const cw = Math.max(2, Math.round(compW * pixelRatio));
     const ch = Math.max(2, Math.round(compH * pixelRatio));
 
+    // Skip the reallocation (and the canvas clear it causes) when the pixel
+    // sizes did not actually change.
+    const prev = this.physical;
+    if (this.ready && prev.vw === vw && prev.vh === vh && prev.cw === cw && prev.ch === ch) {
+      return prev;
+    }
+
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(vw, vh, false);
 
@@ -349,6 +357,7 @@ export class Pipeline {
 
     this.framingPass.setLayout({ vw, vh, cw, ch });
     this.physical = { vw, vh, cw, ch };
+    this.ready = true;
     return this.physical;
   }
 

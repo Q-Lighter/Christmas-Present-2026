@@ -40,19 +40,20 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
 
   /* ---------------- Turned wooden plinth: wide tier, glass seated on top ---------------- */
 
-  // Two smooth turned tiers only: a wide foot, then the wider top tier whose
-  // rounded shoulder rolls straight into the lip that hugs the glass. There is
-  // no narrow top tier or separate neck; the glass sits on the wide tier.
+  // Two smooth turned parts only: the wide foot ring and the main body. The
+  // body keeps its own height (never stretched); its top is a compact rolled
+  // lip that hugs the glass, which now sits directly on the body (the old
+  // tall shoulder above the upper brass band is gone, and the glass, scene
+  // and snow are lowered to meet the new lip at y = 0.752).
   const plinthProfile = [
     [0.000, 0.000], [1.060, 0.000], [1.140, 0.010], [1.190, 0.032],
     [1.215, 0.070], [1.222, 0.105], [1.212, 0.140], [1.180, 0.168],
     [1.120, 0.188], [1.050, 0.198], [1.010, 0.206], [0.992, 0.222],
     [0.984, 0.246], [0.982, 0.290], [0.986, 0.340], [0.990, 0.390],
     [0.986, 0.440], [0.970, 0.490], [0.945, 0.532], [0.915, 0.566],
-    [0.888, 0.600], [0.870, 0.640], [0.860, 0.685], [0.858, 0.735],
-    [0.850, 0.800], [0.835, 0.860], [0.812, 0.915], [0.793, 0.965],
-    [0.778, 1.005], [0.766, 1.040], [0.756, 1.062], [0.745, 1.078],
-    [0.722, 1.092]
+    [0.888, 0.600], [0.870, 0.640], [0.860, 0.685],
+    [0.856, 0.705], [0.840, 0.724], [0.812, 0.738], [0.780, 0.746],
+    [0.745, 0.750], [0.722, 0.752]
   ];
 
   const baseGroup = new THREE.Group();
@@ -535,7 +536,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
       fog: false,
       toneMapped: false
     }));
-    haze.position.set(-0.72, 2.98, -1.3);
+    haze.position.set(-0.72, 2.64, -1.3);
     haze.scale.set(4.2, 3.5, 1);
     haze.renderOrder = 1;
     group.add(haze);

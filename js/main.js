@@ -51,6 +51,8 @@ let fireOverlay = null;
 let layout = null;
 let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, DPR_CAP));
 let dprOverride = null;
+let resizePending = false;
+let badWindows = 0;
 let elapsed = 0;
 let renderedFrames = 0;
 let lastFrame = 0;
@@ -337,8 +339,6 @@ function updateHotspots() {
   }
 }
 
-let resizeQueued = false;
-
 function resize() {
   if (!renderer || !pipeline || !snowglobe) return;
   // Pick up late devicePixelRatio changes (zoom, monitor switch, mobile
@@ -359,13 +359,12 @@ function resize() {
   updateHotspots();
 }
 
+// Any size or quality change is applied at the START of the next frame, before
+// the scene is drawn. Resizing the canvas and post-processing buffers clears
+// them, so doing it after a frame would show black until the next frame. The
+// flag also merges the many resize sources into one change per frame.
 function queueResize() {
-  if (resizeQueued) return;
-  resizeQueued = true;
-  requestAnimationFrame(() => {
-    resizeQueued = false;
-    resize();
-  });
+  resizePending = true;
 }
 
 /* ---------------- Render loop ---------------- */
@@ -393,6 +392,13 @@ function frame(now) {
 
   // Save battery and GPU time while the letter covers the scene.
   if (state.overlay === 'letter') return;
+
+  // Apply a pending resize or quality step before drawing, so the resized
+  // canvas and render targets are filled in the same frame (never a black gap).
+  if (resizePending) {
+    resizePending = false;
+    resize();
+  }
 
   elapsed += dtReal;
 
@@ -439,8 +445,10 @@ function frame(now) {
     perfFrames = 0;
   }
 
-  // Adaptive quality: step resolution down when the frame rate drops, then
-  // drop bloom, then thin the snow. Once all steps are used it stays put.
+  // Adaptive quality: step resolution down when the frame rate stays low,
+  // then drop depth of field, then bloom, then thin the snow. A change only
+  // happens after two slow windows (or one very slow one), never steps back
+  // up, and a resolution change is applied before the next frame is drawn.
   const fullyDegraded =
     dpr <= MIN_DPR + 0.01 && !pipeline.dofEnabled && !pipeline.bloomEnabled && snowDensity <= SNOW_MIN + 0.001;
   if (pageReady && !fullyDegraded && !document.hidden) {
@@ -448,19 +456,28 @@ function frame(now) {
       perfFrames++;
       if (now - perfStart > 2600) {
         const fps = (perfFrames * 1000) / (now - perfStart);
-        if (fps < 30) {
-          if (dpr > MIN_DPR + 0.01) {
-            dpr = Math.max(MIN_DPR, dpr - (mobile ? 0.12 : 0.18));
-            dprOverride = dpr;
-            resize();
-          } else if (pipeline.dofEnabled) {
-            pipeline.setDofEnabled(false);
-          } else if (pipeline.bloomEnabled) {
-            pipeline.setBloomEnabled(false);
-          } else if (snowDensity > SNOW_MIN + 0.001) {
-            snowDensity = SNOW_MIN;
-            snowglobe.snow.setDensity(snowDensity);
+        if (state.mode === 'unlocking') {
+          // Do not judge performance during the reveal animation.
+          badWindows = 0;
+        } else if (fps < 30) {
+          badWindows++;
+          if (badWindows >= 2 || fps < 16) {
+            badWindows = 0;
+            if (dpr > MIN_DPR + 0.01) {
+              dpr = Math.max(MIN_DPR, dpr - (mobile ? 0.12 : 0.18));
+              dprOverride = dpr;
+              resizePending = true;
+            } else if (pipeline.dofEnabled) {
+              pipeline.setDofEnabled(false);
+            } else if (pipeline.bloomEnabled) {
+              pipeline.setBloomEnabled(false);
+            } else if (snowDensity > SNOW_MIN + 0.001) {
+              snowDensity = SNOW_MIN;
+              snowglobe.snow.setDensity(snowDensity);
+            }
           }
+        } else {
+          badWindows = 0;
         }
         perfStart = now;
         perfFrames = 0;
@@ -519,8 +536,19 @@ async function init() {
     scene.fog = new THREE.FogExp2(0x130c08, 0.018);
 
     camera = new THREE.PerspectiveCamera(CONFIG.fov, CONFIG.baseAspect, 0.1, 60);
-    camera.position.set(...CONFIG.cameraPosition);
-    camera.lookAt(new THREE.Vector3(...CONFIG.cameraTarget));
+    // Tilt: place the camera on a circle around the target, raised by
+    // CONFIG.cameraTiltDeg so it looks down on the globe.
+    {
+      const tilt = THREE.MathUtils.degToRad(CONFIG.cameraTiltDeg);
+      const target = new THREE.Vector3(...CONFIG.cameraTarget);
+      const dist = CONFIG.cameraDistance;
+      camera.position.set(
+        target.x,
+        target.y + Math.sin(tilt) * dist,
+        target.z + Math.cos(tilt) * dist
+      );
+      camera.lookAt(target);
+    }
     camera.updateMatrixWorld(true);
 
     // Small warm/cool reflection studio for glass, brass and polished wood.
@@ -545,7 +573,12 @@ async function init() {
     letter3d = createLetter({ mats, quality });
     scene.add(letter3d.group);
 
-    pipeline = new Pipeline(renderer, scene, camera, { mobile });
+    pipeline = new Pipeline(renderer, scene, camera, {
+      mobile,
+      focusDistance: camera.position.distanceTo(
+        new THREE.Vector3(CONFIG.globe.center[0], CONFIG.globe.center[1], CONFIG.globe.world[2])
+      )
+    });
 
     // Bake the softly blurred room once, then keep only its texture as the
     // background. Static shadows are rendered into the shadow map once here.

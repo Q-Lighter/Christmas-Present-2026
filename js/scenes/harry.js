@@ -110,16 +110,6 @@ function makeTerminalTexture(mobile) {
     pane.addColorStop(1, `rgb(${Math.round(212 * bright)}, ${Math.round(150 * bright)}, ${Math.round(84 * bright)})`);
     ctx.fillStyle = pane;
     ctx.fillRect(x, y0, w, ph);
-    // A soft dark figure at some panes.
-    if (i % 3 === 0) {
-      ctx.fillStyle = 'rgba(26, 18, 14, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(x + w * 0.32, y0 + ph * 0.74, w * 0.11, ph * 0.18, 0, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x + w * 0.32, y0 + ph * 0.5, w * 0.08, 0, TAU);
-      ctx.fill();
-    }
     // Mullions.
     ctx.fillStyle = 'rgba(14, 18, 26, 0.88)';
     ctx.fillRect(x + w * 0.47, y0, Math.max(1.2, W * 0.004), ph);
@@ -200,8 +190,8 @@ export default {
     const towerDark = std(0x37414e, { roughness: 0.62, envMapIntensity: 0.55 });
     const metalDark = std(0x262c34, { roughness: 0.55, metalness: 0.55, envMapIntensity: 0.7 });
     const planeWhite = std(0xeef1f6, { roughness: 0.36, metalness: 0.08, envMapIntensity: 0.85 });
-    const engineGrey = std(0x98a2ae, { roughness: 0.42, metalness: 0.55, envMapIntensity: 0.8 });
-    const windowWarm = glowMat(2.35, 1.95, 1.15);
+    const engineGrey = std(0x7d8794, { roughness: 0.42, metalness: 0.55, envMapIntensity: 0.8 });
+    const windowWarm = glowMat(2.85, 2.35, 1.4);
     const windowSoft = glowMat(1.7, 1.35, 0.78);
     const bulbWarm = glowMat(2.7, 2.25, 1.35);
 
@@ -479,7 +469,7 @@ export default {
       const dx = x2 - x1;
       const dz = z2 - z1;
       const len = Math.hypot(dx, dz);
-      const y = -0.275;
+      const y = -0.305;
       const bridge = new THREE.Mesh(rbox(len, 0.042, 0.052, 0.014, 2), bridgeMat);
       bridge.position.set((x1 + x2) * 0.5, y, (z1 + z2) * 0.5);
       bridge.rotation.y = Math.atan2(-dz, dx);
@@ -493,8 +483,9 @@ export default {
       strip.translateZ(0.0275);
       terminal.add(strip);
     }
-    addBridge(0.80, 0.30, 0.575, 0.395);
-    addBridge(0.80, -0.24, 0.455, -0.115);
+    // One jet bridge from the terminal's right end to the A380's forward door
+    // on the camera-side flank, so the aircraft is visibly boarding at the gate.
+    addBridge(0.844, -0.050, 0.458, 0.233);
 
     // Soft volumetric floodlight cones spilling from the terminal roof onto
     // the apron. Cheap additive cones, fine on phones.
@@ -511,124 +502,174 @@ export default {
       group.add(cone);
     }
 
-    /* ---------------- Two A380 double-deckers at the gates ---------------- */
+    /* ---------------- Hero A380 double-decker boarding at the gate ---------------- */
 
     const planeWing = std(0xdde2e9, { roughness: 0.42, metalness: 0.06, envMapIntensity: 0.7 });
-    const windowGeo = new THREE.PlaneGeometry(mobile ? 0.0155 : 0.018, mobile ? 0.0105 : 0.012);
+    const tyreMat = std(0x15171b, { roughness: 0.85 });
+    const windowPaneGeo = new THREE.PlaneGeometry(mobile ? 0.019 : 0.018, mobile ? 0.011 : 0.0105);
+    const windowDim = glowMat(0.85, 0.66, 0.36);
+    const windowBand = std(0x1b2330, { roughness: 0.55, envMapIntensity: 0.4 });
 
-    function buildA380({ x, z, rotY, tailHex, stripeHex, seed }) {
+    function buildA380({ x, z, rotY, tailHex, stripeHex, scale = 1.7, seed = 1 }) {
       const g = new THREE.Group();
       g.position.set(x, Math.max(groundAt(x, z), apronTop) - 0.004, z);
       g.rotation.y = rotY;
+      g.scale.setScalar(scale);
       group.add(g);
 
       const tailMat = std(tailHex, { roughness: 0.4, metalness: 0.05, envMapIntensity: 0.7 });
       const stripeMat = std(stripeHex, { roughness: 0.45, envMapIntensity: 0.6 });
-      const FY = 0.088; // fuselage centre height
-      const FR = 0.035; // fuselage radius
+      const FR = 0.048; // wide-body fuselage radius
+      const FY = 0.108; // fuselage centre height
 
-      // Fuselage: long tube, rounded nose and tapered tail cone.
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(FR, FR, 0.4, SEG, 1), planeWhite);
+      // Long, fat fuselage: tube + rounded double-deck nose + tapered tail cone.
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(FR, FR, 0.44, SEG + 4, 1), planeWhite);
       tube.rotation.z = -Math.PI / 2;
-      tube.position.set(0, FY, 0);
+      tube.position.set(-0.01, FY, 0);
       g.add(tube);
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(FR, SEG, mobile ? 6 : 9), planeWhite);
-      nose.scale.set(1.95, 1, 1);
-      nose.position.set(0.2, FY, 0);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(FR, SEG + 4, mobile ? 6 : 9), planeWhite);
+      nose.scale.set(2.05, 1, 1);
+      nose.position.set(0.20, FY, 0);
       g.add(nose);
-      const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(0.01, FR, 0.115, SEG, 1), planeWhite);
+      const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(0.011, FR, 0.14, SEG + 2, 1), planeWhite);
       tailCone.rotation.z = Math.PI / 2;
-      tailCone.position.set(-0.2575, FY, 0);
+      tailCone.position.set(-0.295, FY, 0);
       g.add(tailCone);
-      // Cockpit glazing.
-      const cockpit = new THREE.Mesh(rbox(0.034, 0.013, 0.04, 0.005, 1), metalDark);
-      cockpit.position.set(0.206, FY + 0.019, 0);
-      cockpit.rotation.z = 0.32;
-      g.add(cockpit);
-      // Livery stripe down both flanks.
+
+      // Double-deck flight deck glazing on the nose.
+      const cockpitLow = new THREE.Mesh(rbox(0.032, 0.012, 0.06, 0.005, 1), metalDark);
+      cockpitLow.position.set(0.262, FY + 0.004, 0);
+      cockpitLow.rotation.z = 0.34;
+      g.add(cockpitLow);
+      const cockpitHigh = new THREE.Mesh(rbox(0.036, 0.011, 0.05, 0.005, 1), metalDark);
+      cockpitHigh.position.set(0.236, FY + 0.028, 0);
+      cockpitHigh.rotation.z = 0.24;
+      g.add(cockpitHigh);
+
+      // Livery cheatlines: one between the two decks and one along the belly.
       for (const s of [-1, 1]) {
-        const stripe = new THREE.Mesh(rbox(0.36, 0.02, 0.004, 0.001, 1), stripeMat);
-        stripe.position.set(-0.005, FY - 0.002, s * (FR + 0.0012));
-        g.add(stripe);
-        const stripeLow = new THREE.Mesh(rbox(0.36, 0.008, 0.004, 0.001, 1), stripeMat);
-        stripeLow.position.set(-0.005, FY - 0.016, s * (FR * 0.9));
-        g.add(stripeLow);
+        const belt = new THREE.Mesh(rbox(0.43, 0.011, 0.004, 0.0012, 1), stripeMat);
+        belt.position.set(-0.01, FY + 0.003, s * (Math.sqrt(FR * FR - 0.000009) + 0.0018));
+        g.add(belt);
+        const lower = new THREE.Mesh(rbox(0.30, 0.008, 0.004, 0.0012, 1), stripeMat);
+        lower.position.set(-0.02, FY - 0.032, s * (Math.sqrt(FR * FR - 0.001024) + 0.0018));
+        g.add(lower);
       }
 
-      // Swept wings, wingtip fences.
-      for (const s of [-1, 1]) {
-        const wing = new THREE.Mesh(rbox(0.092, 0.008, 0.23, 0.004, 1), planeWing);
-        wing.position.set(-0.03, FY - 0.008, s * 0.132);
-        wing.rotation.y = -s * 0.36;
-        g.add(wing);
-        const fence = new THREE.Mesh(rbox(0.05, 0.028, 0.006, 0.002, 1), tailMat);
-        fence.position.set(-0.072, FY + 0.008, s * 0.238);
-        g.add(fence);
-        // Two engines per wing with dark intakes and pylons.
-        for (let k = 0; k < 2; k++) {
-          const ez = s * (0.082 + k * 0.088);
-          const ex = -0.004 - k * 0.032;
-          const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0175, 0.052, mobile ? 6 : 9), engineGrey);
-          engine.rotation.z = -Math.PI / 2;
-          engine.position.set(ex, FY - 0.028, ez);
-          g.add(engine);
-          const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.005, mobile ? 6 : 9), metalDark);
-          intake.rotation.z = -Math.PI / 2;
-          intake.position.set(ex + 0.027, FY - 0.028, ez);
-          g.add(intake);
-          const pylon = new THREE.Mesh(rbox(0.032, 0.014, 0.007, 0.002, 1), planeWing);
-          pylon.position.set(ex, FY - 0.012, ez);
-          g.add(pylon);
+      // Two full rows of lit cabin windows (upper deck and lower deck) along
+      // the whole tube on both flanks.
+      const zUpper = Math.sqrt(FR * FR - 0.022 * 0.022) + 0.0026;
+      const zLower = Math.sqrt(FR * FR - 0.015 * 0.015) + 0.0026;
+      const rows = [
+        { dy: 0.022, z: zUpper },
+        { dy: -0.015, z: zLower }
+      ];
+      const winStep = 0.0242;
+      let wi = 0;
+      // A dark band behind each deck's panes makes the two rows of warm
+      // windows read clearly against the white fuselage.
+      for (const row of rows) {
+        for (const s of [-1, 1]) {
+          const band = new THREE.Mesh(rbox(0.408, 0.0175, 0.004, 0.0016, 1), windowBand);
+          band.position.set(-0.01, FY + row.dy, s * (row.z - 0.0024));
+          g.add(band);
         }
       }
-
-      // Tall swept tail fin, stabilisers.
-      const fin = new THREE.Mesh(rbox(0.086, 0.115, 0.014, 0.006, 2), tailMat);
-      fin.position.set(-0.258, FY + 0.085, 0);
-      fin.rotation.z = 0.2;
-      g.add(fin);
-      const finCap = new THREE.Mesh(rbox(0.04, 0.012, 0.016, 0.004, 1), planeWhite);
-      finCap.position.set(-0.27, FY + 0.142, 0);
-      g.add(finCap);
-      const stab = new THREE.Mesh(rbox(0.055, 0.007, 0.185, 0.003, 1), planeWing);
-      stab.position.set(-0.292, FY + 0.012, 0);
-      g.add(stab);
-
-      // Landing gear.
-      const noseGear = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.052, 6), metalDark);
-      noseGear.position.set(0.175, 0.032, 0);
-      g.add(noseGear);
-      for (const s of [-1, 1]) {
-        const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.054, 6), metalDark);
-        gear.position.set(-0.02, 0.033, s * 0.06);
-        g.add(gear);
-      }
-
-      // Two rows of warm cabin windows on both decks and both flanks.
-      const stepX = mobile ? 0.036 : 0.027;
-      const rows = [
-        { dy: -0.007, z: Math.sqrt(FR * FR - 0.000049) + 0.0008 },
-        { dy: 0.02, z: Math.sqrt(FR * FR - 0.0004) + 0.0008 }
-      ];
-      let wi = 0;
-      for (let wx = -0.15; wx <= 0.15; wx += stepX) {
+      for (let wx = -0.205; wx <= 0.185; wx += winStep) {
         for (const row of rows) {
           wi++;
-          if ((wi + seed) % 8 === 3) continue; // a few dark panes
+          const dim = (wi * 7 + seed * 3) % 13 === 0;
           for (const s of [-1, 1]) {
-            const pane = new THREE.Mesh(windowGeo, windowWarm);
+            const pane = new THREE.Mesh(windowPaneGeo, dim ? windowDim : windowWarm);
             pane.position.set(wx, FY + row.dy, s * row.z);
             pane.rotation.y = s > 0 ? 0 : Math.PI;
             g.add(pane);
           }
         }
       }
-      g.scale.setScalar(1.3);
+
+      // Big swept wings with wingtip fences, thick wing roots, and four large
+      // engines (two per wing) slung below the wings.
+      for (const s of [-1, 1]) {
+        const wing = new THREE.Mesh(rbox(0.15, 0.010, 0.30, 0.004, 1), planeWing);
+        wing.position.set(-0.04, FY - 0.012, s * 0.17);
+        wing.rotation.y = -s * 0.40;
+        g.add(wing);
+        const wingRoot = new THREE.Mesh(rbox(0.19, 0.024, 0.06, 0.009, 1), planeWing);
+        wingRoot.position.set(-0.03, FY - 0.004, s * 0.065);
+        g.add(wingRoot);
+        const fence = new THREE.Mesh(rbox(0.062, 0.040, 0.007, 0.002, 1), tailMat);
+        fence.position.set(-0.105, FY + 0.006, s * 0.312);
+        g.add(fence);
+        for (let k = 0; k < 2; k++) {
+          const ez = s * (0.112 + k * 0.108);
+          const ex = 0.012 - k * 0.032;
+          const engineLen = 0.088;
+          const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.023, engineLen, mobile ? 7 : 10), engineGrey);
+          engine.rotation.z = -Math.PI / 2;
+          engine.position.set(ex, FY - 0.058, ez);
+          g.add(engine);
+          const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, mobile ? 7 : 10), metalDark);
+          intake.rotation.z = -Math.PI / 2;
+          intake.position.set(ex + engineLen * 0.5 + 0.002, FY - 0.058, ez);
+          g.add(intake);
+          const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.02, mobile ? 6 : 8), metalDark);
+          nozzle.rotation.z = -Math.PI / 2;
+          nozzle.position.set(ex - engineLen * 0.5 - 0.008, FY - 0.058, ez);
+          g.add(nozzle);
+          const pylon = new THREE.Mesh(rbox(0.05, 0.024, 0.008, 0.002, 1), planeWing);
+          pylon.position.set(ex, FY - 0.034, ez);
+          g.add(pylon);
+        }
+      }
+
+      // Large swept tail fin in the livery colour, with a stripe and cap.
+      const fin = new THREE.Mesh(rbox(0.115, 0.175, 0.018, 0.007, 2), tailMat);
+      fin.position.set(-0.305, FY + 0.118, 0);
+      fin.rotation.z = 0.22;
+      g.add(fin);
+      const finStripe = new THREE.Mesh(rbox(0.06, 0.03, 0.021, 0.004, 1), stripeMat);
+      finStripe.position.set(-0.325, FY + 0.075, 0);
+      finStripe.rotation.z = 0.22;
+      g.add(finStripe);
+      const finCap = new THREE.Mesh(rbox(0.05, 0.012, 0.020, 0.004, 1), planeWhite);
+      finCap.position.set(-0.325, FY + 0.207, 0);
+      finCap.rotation.z = 0.22;
+      g.add(finCap);
+      const stab = new THREE.Mesh(rbox(0.07, 0.008, 0.25, 0.003, 1), planeWing);
+      stab.position.set(-0.33, FY + 0.014, 0);
+      g.add(stab);
+
+      // Landing gear: nose strut and two main bogies, wheels touching y = 0.
+      const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), metalDark);
+      noseStrut.position.set(0.16, 0.056, 0);
+      g.add(noseStrut);
+      for (const wz of [-0.014, 0.014]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.011, mobile ? 8 : 12), tyreMat);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(0.16, 0.017, wz);
+        g.add(wheel);
+      }
+      for (const s of [-1, 1]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.075, 6), metalDark);
+        strut.position.set(-0.03, 0.055, s * 0.072);
+        g.add(strut);
+        for (const wz of [-0.028, 0.028]) {
+          for (const wx of [-0.024, 0.024]) {
+            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.013, mobile ? 8 : 12), tyreMat);
+            wheel.rotation.x = Math.PI / 2;
+            wheel.position.set(-0.03 + wx, 0.019, s * 0.072 + wz * 0.5);
+            g.add(wheel);
+          }
+        }
+      }
       return g;
     }
 
-    buildA380({ x: 0.38, z: 0.58, rotY: 0.92, tailHex: 0x9b252b, stripeHex: 0xba2e34, seed: 1 });
-    buildA380({ x: 0.14, z: 0.04, rotY: 0.38, tailHex: 0x1f4f8a, stripeHex: 0x2c63aa, seed: 2 });
+    // The hero A380: one huge double-decker parked at the gate in a three-
+    // quarter view (flank toward the viewer so both window decks and all four
+    // engines read), jet bridge meeting its forward door on the camera side.
+    buildA380({ x: 0.18, z: 0.30, rotY: 0.55, tailHex: 0x9b252b, stripeHex: 0xd7b46a, scale: 1.7, seed: 1 });
 
     /* ---------------- Framing pines ---------------- */
 
@@ -651,154 +692,47 @@ export default {
       }));
     }
 
-    /* ---------------- Traveller figures: walkers, children and luggage ---------------- */
+    /* ---------------- Tiny black silhouettes strolling inside the lit terminal windows ---------------- */
 
-    const FS = mobile ? 6 : 8;
+    // The painted glazing band spans from y0 = 0.2*TH to 0.83*TH of the wall.
+    const termSillY = TY0 + 0.2 * TH + 0.004;
+    const SIL_COUNT = mobile ? 10 : 14;
+    const SIL_R = TRF - 0.016; // a hair in front of the painted panes, inside the terminal
+    const LEG_LEN = 0.030;
+    const silRnd = mulberry32(3301);
+    const silMat = new THREE.MeshBasicMaterial({ color: 0x050608, toneMapped: false, fog: false });
+    const silDotGeo = new THREE.SphereGeometry(0.016, mobile ? 6 : 8, mobile ? 5 : 6);
+    silDotGeo.scale(0.85, 1.25, 0.78);
+    const silLegGeo = new THREE.CylinderGeometry(0.0054, 0.0044, LEG_LEN, 5);
+    silLegGeo.translate(0, -LEG_LEN * 0.5, 0);
+    const silDots = new THREE.InstancedMesh(silDotGeo, silMat, SIL_COUNT);
+    const silLegs = new THREE.InstancedMesh(silLegGeo, silMat, SIL_COUNT * 2);
+    silDots.frustumCulled = false;
+    silLegs.frustumCulled = false;
+    silDots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    silLegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(silDots, silLegs);
 
-    // Builds a small bundled-up figure facing +Z, feet at y = 0, then merges
-    // all of its parts into one vertex-coloured mesh (one draw call each).
-    function makeFigure({ scale = 1, coat, trouser, skin, hat, glove, bag = null, backpack = null, child = null }) {
-      const g = new THREE.Group();
-      const add = (mesh) => { g.add(mesh); return mesh; };
-
-      // Legs and boots.
-      for (const s of [-1, 1]) {
-        add(limb(new THREE.Vector3(s * 0.013, 0.014, 0), new THREE.Vector3(s * 0.012, 0.08, 0), 0.0105, trouser, FS, 0.009));
-        const boot = add(new THREE.Mesh(rbox(0.026, 0.017, 0.044, 0.006, 1), trouser));
-        boot.position.set(s * 0.013, 0.009, 0.009);
-      }
-      // Long winter coat.
-      const torso = add(new THREE.Mesh(new THREE.SphereGeometry(1, mobile ? 8 : 12, mobile ? 6 : 9), coat));
-      torso.scale.set(0.036, 0.06, 0.028);
-      torso.position.set(0, 0.113, 0);
-      const hem = add(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.041, 0.072, mobile ? 8 : 10, 1, true), coat));
-      hem.position.set(0, 0.083, 0);
-      // Arms and mittens.
-      for (const s of [-1, 1]) {
-        add(limb(new THREE.Vector3(s * 0.033, 0.148, 0), new THREE.Vector3(s * 0.041, 0.099, 0.012), 0.0085, coat, FS, 0.007));
-        const mitt = add(new THREE.Mesh(new THREE.SphereGeometry(0.009, FS, 5), glove));
-        mitt.position.set(s * 0.041, 0.094, 0.013);
-      }
-      // Scarf, head, beanie.
-      const scarf = add(new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.007, 5, mobile ? 8 : 12), hat));
-      scarf.rotation.x = Math.PI / 2;
-      scarf.position.set(0, 0.158, 0);
-      const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.019, mobile ? 8 : 12, mobile ? 6 : 9), skin));
-      head.position.set(0, 0.175, 0);
-      const beanie = add(new THREE.Mesh(new THREE.SphereGeometry(0.0205, mobile ? 8 : 12, mobile ? 6 : 8, 0, TAU, 0, Math.PI * 0.56), hat));
-      beanie.position.set(0, 0.177, 0);
-      const brim = add(new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.006, 5, mobile ? 8 : 12), glove));
-      brim.rotation.x = Math.PI / 2;
-      brim.position.set(0, 0.178, 0);
-
-      // Rolling suitcase with an extended handle and wheels.
-      if (bag) {
-        const caseMesh = add(new THREE.Mesh(rbox(0.036, 0.062, 0.025, 0.008, 2), bag));
-        caseMesh.position.set(0.054, 0.044, 0.002);
-        caseMesh.rotation.y = 0.12;
-        for (const zz of [-0.008, 0.012]) {
-          const wheel = add(new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), trouser));
-          wheel.position.set(0.054, 0.008, zz);
-        }
-        add(limb(new THREE.Vector3(0.052, 0.074, -0.002), new THREE.Vector3(0.05, 0.108, -0.016), 0.003, trouser, 5));
-        // Arm reaching back for the handle.
-        add(limb(new THREE.Vector3(0.033, 0.1, 0.006), new THREE.Vector3(0.05, 0.104, -0.014), 0.007, coat, FS, 0.006));
-      }
-      // Backpack.
-      if (backpack) {
-        const pack = add(new THREE.Mesh(rbox(0.044, 0.056, 0.026, 0.010, 2), backpack));
-        pack.position.set(0, 0.122, -0.031);
-        const pocket = add(new THREE.Mesh(rbox(0.03, 0.024, 0.012, 0.005, 1), backpack));
-        pocket.position.set(0, 0.108, -0.047);
-      }
-      // Child sitting on the adult's shoulders, legs dangling in front.
-      if (child) {
-        for (const s of [-1, 1]) {
-          add(limb(new THREE.Vector3(s * 0.014, 0.188, 0.022), new THREE.Vector3(s * 0.024, 0.146, 0.039), 0.0075, child.trouser, FS, 0.0065));
-          const boot = add(new THREE.Mesh(rbox(0.018, 0.013, 0.03, 0.005, 1), child.trouser));
-          boot.position.set(s * 0.025, 0.141, 0.044);
-          add(limb(new THREE.Vector3(s * 0.025, 0.228, -0.002), new THREE.Vector3(s * 0.035, 0.202, 0.014), 0.006, child.coat, FS, 0.005));
-        }
-        const kidTorso = add(new THREE.Mesh(new THREE.SphereGeometry(1, mobile ? 8 : 10, mobile ? 6 : 8), child.coat));
-        kidTorso.scale.set(0.025, 0.037, 0.021);
-        kidTorso.position.set(0, 0.21, -0.003);
-        const kidHead = add(new THREE.Mesh(new THREE.SphereGeometry(0.016, mobile ? 8 : 10, mobile ? 6 : 8), child.skin));
-        kidHead.position.set(0, 0.254, 0.002);
-        const kidHat = add(new THREE.Mesh(new THREE.SphereGeometry(0.0172, mobile ? 8 : 10, mobile ? 5 : 7, 0, TAU, 0, Math.PI * 0.58), child.hat));
-        kidHat.position.set(0, 0.257, 0.002);
-        const pom = add(new THREE.Mesh(new THREE.SphereGeometry(0.0065, 6, 5), child.hat));
-        pom.position.set(0, 0.272, 0.002);
-      }
-
-      g.scale.setScalar(scale);
-      mergeStaticMeshes(g, { vertexColorSimple: true });
-      return g;
-    }
-
-    // Dark, bundled silhouettes that walk back and forth in front of the
-    // glowing terminal windows.
-    const silCoats = [std(0x1b2233, { roughness: 0.74 }), std(0x2a2530, { roughness: 0.78 }), std(0x20302b, { roughness: 0.78 }), std(0x30241f, { roughness: 0.78 })];
-    const silTrousers = std(0x171a20, { roughness: 0.82 });
-    const silSkin = std(0x8a6650, { roughness: 0.8 });
-    const silGloves = std(0x3b3037, { roughness: 0.85 });
-    const silHats = [std(0x3a1f24, { roughness: 0.85 }), std(0x24323f, { roughness: 0.85 }), std(0x4a3a24, { roughness: 0.85 }), std(0x5a1f24, { roughness: 0.85 })];
-    const bagMats = [std(0x3d2a1c, { roughness: 0.7 }), std(0x1e3a40, { roughness: 0.7 }), std(0x4a2428, { roughness: 0.72 }), std(0x27384a, { roughness: 0.7 })];
-    const kidCoats = [std(0x8f2d2d, { roughness: 0.8 }), std(0x2b5a8a, { roughness: 0.8 }), std(0xc2913a, { roughness: 0.8 })];
-    const kidHats = [std(0xd9c7a2, { roughness: 0.9 }), std(0x2c6a4a, { roughness: 0.88 }), std(0x7d2628, { roughness: 0.88 })];
-
-    const walkers = [];
-    const walkerSpecs = [
-      { r: 0.72, mid: 1.93, amp: 0.39, speed: 0.42, phase: 0.2, scale: 1.0, coat: 0, hat: 0, bag: 0, backpack: null, child: null },
-      { r: 0.75, mid: 2.02, amp: 0.34, speed: -0.36, phase: 1.4, scale: 0.96, coat: 1, hat: 1, bag: null, backpack: 1, child: { coat: 0, hat: 0 } },
-      { r: 0.735, mid: 1.86, amp: 0.37, speed: 0.5, phase: 2.6, scale: 1.03, coat: 2, hat: 2, bag: 2, backpack: null, child: null },
-      { r: 0.76, mid: 2.1, amp: 0.3, speed: -0.45, phase: 3.7, scale: 0.94, coat: 3, hat: 3, bag: 1, backpack: null, child: null },
-      { r: 0.725, mid: 1.78, amp: 0.32, speed: 0.38, phase: 4.9, scale: 1.0, coat: 1, hat: 2, bag: 3, backpack: 3, child: { coat: 1, hat: 1 } },
-      { r: 0.755, mid: 2.16, amp: 0.28, speed: -0.48, phase: 0.9, scale: 0.98, coat: 0, hat: 3, bag: null, backpack: 0, child: null }
-    ];
-    for (const spec of walkerSpecs) {
-      const kid = spec.child ? { coat: kidCoats[spec.child.coat], trouser: silTrousers, skin: silSkin, hat: kidHats[spec.child.hat] } : null;
-      const fig = makeFigure({
-        scale: spec.scale * 1.45,
-        coat: silCoats[spec.coat],
-        trouser: silTrousers,
-        skin: silSkin,
-        hat: silHats[spec.hat],
-        glove: silGloves,
-        bag: spec.bag === null ? null : bagMats[spec.bag],
-        backpack: spec.backpack === null ? null : bagMats[spec.backpack],
-        child: kid
+    const silPeople = [];
+    const silArcStart = TH0 + 0.17;
+    const silArcEnd = TH0 + TLEN - 0.17;
+    for (let i = 0; i < SIL_COUNT; i++) {
+      silPeople.push({
+        mid: silArcStart + (i / Math.max(1, SIL_COUNT - 1)) * (silArcEnd - silArcStart) + (silRnd() - 0.5) * 0.03,
+        amp: 0.045 + silRnd() * 0.07,
+        speed: 0.28 + silRnd() * 0.34,
+        phase: silRnd() * TAU,
+        stride: 3.1 + silRnd() * 1.3,
+        r: SIL_R + (silRnd() - 0.5) * 0.010,
+        scale: 0.86 + silRnd() * 0.28
       });
-      group.add(fig);
-      walkers.push({ group: fig, ...spec });
     }
 
-    // Passengers boarding at Gate 1: small colourful figures walking from the
-    // apron toward the jet bridge and looping back.
-    const BA = { x: 0.665, z: 0.635 };
-    const BB = { x: 0.588, z: 0.41 };
-    const boardRot = Math.atan2(BB.x - BA.x, BB.z - BA.z);
-    const boardY0 = Math.max(groundAt(BA.x, BA.z), apronTop);
-    const boardY1 = Math.max(groundAt(BB.x, BB.z), apronTop);
-    const boardCoats = [std(0xb2322c, { roughness: 0.78 }), std(0x2d6a4c, { roughness: 0.78 }), std(0x2f5a8a, { roughness: 0.78 }), std(0xc99a3a, { roughness: 0.78 }), std(0x7a4680, { roughness: 0.78 })];
-    const boardTrousers = std(0x23262d, { roughness: 0.82 });
-    const boardSkin = std(0xd8a882, { roughness: 0.76 });
-    const boardHats = [std(0x8f2d2d, { roughness: 0.86 }), std(0xe0d2b4, { roughness: 0.88 }), std(0x27415c, { roughness: 0.86 }), std(0x2f6a4a, { roughness: 0.86 }), std(0xb98a3a, { roughness: 0.86 })];
-    const boarders = [];
-    for (let i = 0; i < 5; i++) {
-      const fig = makeFigure({
-        scale: 0.8 + (i % 2) * 0.06,
-        coat: boardCoats[i],
-        trouser: boardTrousers,
-        skin: boardSkin,
-        hat: boardHats[i],
-        glove: boardTrousers,
-        bag: i % 2 === 0 ? bagMats[(i + 1) % bagMats.length] : null,
-        backpack: i % 3 === 0 ? bagMats[(i + 2) % bagMats.length] : null,
-        child: null
-      });
-      group.add(fig);
-      boarders.push({ group: fig, offset: i / 5, speed: 0.055 + (i % 3) * 0.008 });
-    }
+    const silM = new THREE.Matrix4();
+    const silQ = new THREE.Quaternion();
+    const silE = new THREE.Euler();
+    const silP = new THREE.Vector3();
+    const silS = new THREE.Vector3();
 
     /* ---------------- Santa's sleigh circling high overhead ---------------- */
 
@@ -940,37 +874,51 @@ export default {
       sleigh.rotation.x = -0.15 + 0.04 * Math.sin(sa * 2.0);
       sleigh.rotation.z = 0.03 * Math.sin(sa * 3.1);
 
-      // Travellers stroll back and forth past the lit terminal windows.
-      for (const w of walkers) {
-        const ph = time * w.speed + w.phase;
-        const s = Math.sin(ph);
-        const ds = Math.cos(ph) * w.speed;
-        const a = w.mid + w.amp * s;
-        const sinA = Math.sin(a);
-        const cosA = Math.cos(a);
-        const x = w.r * sinA;
-        const z = w.r * cosA;
-        const bob = Math.abs(Math.sin(time * 6.4 + w.phase * 2.1)) * 0.005;
-        w.group.position.set(x, groundAt(x, z) - 0.006 + bob, z);
-        const dir = ds >= 0 ? 1 : -1;
-        w.group.rotation.y = Math.atan2(cosA * dir, -sinA * dir);
-        w.group.rotation.z = 0.035 * Math.sin(time * 6.4 + w.phase * 2.1);
-      }
+      // Tiny black silhouettes strolling back and forth along the lit windows.
+      for (let i = 0; i < silPeople.length; i++) {
+        const p = silPeople[i];
+        const ph = time * p.speed + p.phase;
+        const a = p.mid + p.amp * Math.sin(ph);
+        const x = Math.sin(a) * p.r;
+        const z = Math.cos(a) * p.r;
+        const direction = Math.cos(ph) >= 0 ? 1 : -1;
+        const heading = a + (direction > 0 ? 0 : Math.PI);
+        const stridePhase = time * p.stride + p.phase * 2.3;
+        const swing = Math.sin(stridePhase) * 0.62;
+        const bob = Math.abs(Math.sin(stridePhase)) * 0.0032;
+        const hipY = termSillY + LEG_LEN * p.scale + bob;
+        const sh = Math.sin(heading);
+        const ch = Math.cos(heading);
 
-      // Boarding passengers loop from the apron to the gate bridge.
-      for (const b of boarders) {
-        const p = (time * b.speed + b.offset) % 1;
-        const x = BA.x + (BB.x - BA.x) * p;
-        const z = BA.z + (BB.z - BA.z) * p;
-        const bob = Math.abs(Math.sin(time * 9 + b.offset * 31)) * 0.004;
-        b.group.position.set(x, boardY0 + (boardY1 - boardY0) * p - 0.004 + bob, z);
-        b.group.rotation.y = boardRot;
+        silS.setScalar(p.scale);
+
+        // Two thin legs swinging out of phase from the hip.
+        for (const side of [-1, 1]) {
+          silE.set(0, heading, side > 0 ? swing : -swing, 'YXZ');
+          silQ.setFromEuler(silE);
+          silP.set(
+            x + side * 0.0055 * p.scale * sh,
+            hipY,
+            z + side * 0.0055 * p.scale * ch
+          );
+          silM.compose(silP, silQ, silS);
+          silLegs.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), silM);
+        }
+
+        // The dark dot body above the hips.
+        silE.set(0, heading, 0, 'YXZ');
+        silQ.setFromEuler(silE);
+        silP.set(x, hipY + 0.015 * p.scale, z);
+        silM.compose(silP, silQ, silS);
+        silDots.setMatrixAt(i, silM);
       }
+      silDots.instanceMatrix.needsUpdate = true;
+      silLegs.instanceMatrix.needsUpdate = true;
     }
 
     /* ---------------- Merge static meshes ---------------- */
 
-    const dynamic = new Set([beacon, ...walkers.map((w) => w.group), ...boarders.map((b) => b.group), sleigh].filter(Boolean));
+    const dynamic = new Set([beacon, sleigh].filter(Boolean));
     dynamic.add(beaconGlow);
     mergeStaticMeshes(group, {
       vertexColorSimple: true,

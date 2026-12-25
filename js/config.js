@@ -1,12 +1,15 @@
 export const CONFIG = {
   baseAspect: 9 / 16,
   fov: 33,
-  cameraPosition: [0, 2.68, 10.3],
-  cameraTarget: [0, 1.34, -0.25],
+  // How far the camera looks down on the globe, in degrees. Change this one
+  // number to retune the tilt; the camera orbits the target at cameraDistance.
+  cameraTiltDeg: 15,
+  cameraTarget: [0, 1.24, -0.25],
+  cameraDistance: 10.6,
   names: ['Grandad', 'Grandma', 'Harry', 'Mum'],
   storageKey: 'family-christmas-snowglobes:v1',
   globe: {
-    center: [0, 1.95, 0.35],
+    center: [0, 1.61, 0.35],
     radius: 1.16,
     world: [0, 0, 0.35]
   },

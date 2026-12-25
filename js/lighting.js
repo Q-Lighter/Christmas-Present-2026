@@ -51,7 +51,7 @@ export function createLighting(scene, quality = {}) {
 
   // Cool light inside the snowglobe, placed by the snowglobe controller.
   const globe = new THREE.PointLight(0xbfd9ff, 1.5, 5.2, 2);
-  globe.position.set(0, 2.02, 0.48);
+  globe.position.set(0, 1.68, 0.48);
   scene.add(globe);
 
   const bases = {

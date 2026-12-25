@@ -81,8 +81,8 @@ export default {
 
     const TOP = -0.5;
     const ICE_Y = -0.459;
-    const LAKE = { x: 0.1, z: -0.02, rx: 0.53, rz: 0.4 };
-    const HOLE = { x: -0.07, z: 0.235, r: 0.128 };
+    const LAKE = { x: 0.12, z: -0.02, rx: 0.72, rz: 0.52 };
+    const HOLE = { x: -0.10, z: 0.30, r: 0.165 };
 
     /* ---------------- Materials and procedural textures ---------------- */
 
@@ -96,8 +96,17 @@ export default {
     });
     barkMat.bumpMap.repeat.set(2, 5);
     const coreMat = std(0x153326, { roughness: 0.95, envMapIntensity: 0.3 });
-    const snowGroundMat = snowMat({ vertexColors: true, bumpMap: createKnitSet('#f1f5ff', '#d5e2f4', mobile).bumpMap, bumpScale: 0.016, roughness: 0.88 });
+    const snowKnit = createKnitSet('#f1f5ff', '#d5e2f4', mobile);
+    const snowGroundMat = snowMat({
+      vertexColors: true,
+      bumpMap: snowKnit.bumpMap,
+      normalMap: snowKnit.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      bumpScale: 0.016,
+      roughness: 0.88
+    });
     snowGroundMat.bumpMap.repeat.set(6, 6);
+    snowGroundMat.normalMap.repeat.set(6, 6);
     const snowPlainMat = snowMat({ roughness: 0.84 });
     const darkWood = std(0x3a2417, { roughness: 0.86 });
     const iceRimMat = std(0xe8f3fb, { roughness: 0.26, envMapIntensity: 0.7 });
@@ -105,29 +114,29 @@ export default {
     /* ---------------- Snow basin filling the bottom of the globe ---------------- */
 
     const footprints = [
-      { x: -0.46, z: 0.02, r: 0.24, s: 0.55 },   // stool and fisherman
-      { x: 0.45, z: -0.2, r: 0.26, s: 0.42 },   // shanty
-      { x: 0.21, z: 0.1, r: 0.07, s: 0.34 },    // lantern
-      { x: -0.5, z: -0.27, r: 0.22, s: 0.38 },  // pines
-      { x: 0.48, z: -0.31, r: 0.23, s: 0.38 },
-      { x: -0.22, z: -0.42, r: 0.18, s: 0.34 },
-      { x: 0.24, z: -0.5, r: 0.16, s: 0.32 },
-      { x: -0.62, z: -0.02, r: 0.18, s: 0.34 },
-      { x: 0.58, z: 0.09, r: 0.16, s: 0.32 },
-      { x: -0.37, z: 0.44, r: 0.1, s: 0.26 },   // shrubs
-      { x: 0.35, z: 0.43, r: 0.1, s: 0.26 },
-      { x: 0.02, z: 0.49, r: 0.08, s: 0.24 }
+      { x: -0.60, z: 0.08, r: 0.36, s: 0.5 },   // stool and fisherman
+      { x: 0.66, z: -0.31, r: 0.34, s: 0.42 },  // shanty
+      { x: 0.26, z: 0.16, r: 0.09, s: 0.32 },   // lantern
+      { x: -0.70, z: -0.32, r: 0.27, s: 0.36 }, // pines
+      { x: -0.38, z: -0.62, r: 0.27, s: 0.36 },
+      { x: 0.22, z: -0.72, r: 0.26, s: 0.34 },
+      { x: -0.10, z: -0.82, r: 0.21, s: 0.32 },
+      { x: -0.80, z: 0.10, r: 0.23, s: 0.34 },
+      { x: 0.80, z: -0.22, r: 0.23, s: 0.32 },
+      { x: -0.50, z: 0.62, r: 0.13, s: 0.26 },  // shrubs
+      { x: 0.44, z: 0.64, r: 0.13, s: 0.26 },
+      { x: 0.02, z: 0.74, r: 0.11, s: 0.24 },
+      { x: -0.86, z: 0.28, r: 0.11, s: 0.24 }
     ];
     // Contact shadow ring along the lake shore.
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU;
-      footprints.push({ x: LAKE.x + Math.cos(a) * LAKE.rx * 1.03, z: LAKE.z + Math.sin(a) * LAKE.rz * 1.03, r: 0.055, s: 0.34 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      footprints.push({ x: LAKE.x + Math.cos(a) * LAKE.rx * 1.03, z: LAKE.z + Math.sin(a) * LAKE.rz * 1.03, r: 0.065, s: 0.32 });
     }
 
     const basin = createSnowBasin({
       radius: 1.16,
       topY: TOP,
-      edgeY: -0.87,
       amp: 0.024,
       seed: 11,
       footprints,
@@ -169,7 +178,7 @@ export default {
     group.add(lake);
 
     // Thin snow shoreline hugging the ice (part of the snow basin, not a disc).
-    const shoreGeo = new THREE.TorusGeometry(1, 0.016, mobile ? 6 : 8, mobile ? 44 : 64);
+    const shoreGeo = new THREE.TorusGeometry(1, 0.02, mobile ? 6 : 8, mobile ? 44 : 64);
     const shore = new THREE.Mesh(shoreGeo, snowPlainMat);
     shore.rotation.x = Math.PI / 2;
     shore.scale.set(LAKE.rx, LAKE.rz, 1);
@@ -226,7 +235,7 @@ export default {
     holeRim.position.set(HOLE.x, ICE_Y + 0.004, HOLE.z);
     group.add(holeRim);
     const holeLip = new THREE.Mesh(
-      new THREE.TorusGeometry(HOLE.r * 1.22, 0.014, mobile ? 6 : 8, mobile ? 26 : 40),
+      new THREE.TorusGeometry(HOLE.r * 1.22, 0.018, mobile ? 6 : 8, mobile ? 26 : 40),
       snowPlainMat
     );
     holeLip.rotation.x = Math.PI / 2;
@@ -271,13 +280,13 @@ export default {
 
     /* ---------------- Fisherman on a wooden stool ---------------- */
 
-    const sx = -0.45;
-    const sz = 0.03;
+    const sx = -0.60;
+    const sz = 0.08;
     const G = groundAt(sx, sz);
     const fisher = new THREE.Group();
     fisher.position.set(sx, G, sz);
-    fisher.rotation.y = -0.5; // forward (+x) aims straight at the hole
-    fisher.scale.setScalar(1.5);
+    fisher.rotation.y = -0.415; // forward (+x) aims straight at the hole
+    fisher.scale.setScalar(1.92);
     group.add(fisher);
 
     const knitBeanie = createKnitSet('#6e1f25', '#a84545', mobile);
@@ -635,7 +644,7 @@ export default {
     /* ---------------- Detailed lantern on the ice ---------------- */
 
     const lantern = new THREE.Group();
-    lantern.position.set(0.205, ICE_Y, 0.1);
+    lantern.position.set(0.26, ICE_Y, 0.16);
     const lf = 0.05;
     const lanternFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.018, mobile ? 14 : 20), brassMat);
     lanternFoot.position.y = 0.009;
@@ -667,7 +676,7 @@ export default {
     lanternSnow.scale.set(1, 0.32, 1);
     lanternSnow.position.y = 0.153;
     lantern.add(lanternSnow);
-    lantern.scale.setScalar(1.32);
+    lantern.scale.setScalar(1.7);
     group.add(lantern);
 
     let lanternHalo = null;
@@ -676,29 +685,29 @@ export default {
         map: glowTexture, color: 0xffb066, transparent: true, opacity: 0.2,
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      lanternHalo.position.set(lantern.position.x, lantern.position.y + 0.105, lantern.position.z);
-      lanternHalo.scale.set(0.41, 0.41, 1);
+      lanternHalo.position.set(lantern.position.x, lantern.position.y + 0.135, lantern.position.z);
+      lanternHalo.scale.set(0.52, 0.52, 1);
       group.add(lanternHalo);
       // Subtle warm volumetric cone rising from the lantern.
       const shaft = new THREE.Mesh(
-        new THREE.ConeGeometry(0.13, 0.28, 16, 1, true),
+        new THREE.ConeGeometry(0.17, 0.36, 16, 1, true),
         new THREE.MeshBasicMaterial({
-          color: 0xffa85c, transparent: true, opacity: 0.022,
+          color: 0xffa85c, transparent: true, opacity: 0.026,
           blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
         })
       );
-      shaft.position.set(lantern.position.x, lantern.position.y + 0.26, lantern.position.z);
+      shaft.position.set(lantern.position.x, lantern.position.y + 0.33, lantern.position.z);
       group.add(shaft);
     }
 
     /* ---------------- Ice-fishing shanty with warm window ---------------- */
 
     const shanty = new THREE.Group();
-    const shantyX = 0.45;
-    const shantyZ = -0.2;
+    const shantyX = 0.66;
+    const shantyZ = -0.31;
     shanty.position.set(shantyX, Math.max(groundAt(shantyX, shantyZ), ICE_Y - 0.004), shantyZ);
-    shanty.rotation.y = -0.24;
-    shanty.scale.setScalar(1.42);
+    shanty.rotation.y = -0.42;
+    shanty.scale.setScalar(1.88);
     const plankSet = createPaintedWoodSet({ w: 128, h: 128, base: '#744c2c', dark: '#3d2616', planks: 6, horizontal: true, seed: 9 });
     const plankMat = std(0xffffff, { map: plankSet.map, roughness: 0.82, envMapIntensity: 0.4 });
     const plankDark = std(0x3f2918, { roughness: 0.86 });
@@ -822,19 +831,19 @@ export default {
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
       shantyHalo.position.copy(winRoot);
-      shantyHalo.scale.set(0.55, 0.55, 1);
+      shantyHalo.scale.set(0.72, 0.72, 1);
       group.add(shantyHalo);
     }
 
     /* ---------------- Layered snow-laden pines ---------------- */
 
     const pines = [
-      [-0.5, -0.27, 1.25, 0.3, 0],
-      [-0.2, -0.42, 1.1, 0.26, 1],
-      [0.48, -0.32, 1.36, 0.32, 0],
-      [0.23, -0.51, 1.0, 0.24, 1],
-      [-0.62, -0.02, 1.03, 0.255, 1],
-      [0.64, 0.16, 0.86, 0.225, 0]
+      [-0.70, -0.32, 1.24, 0.29, 0],
+      [-0.38, -0.62, 1.22, 0.28, 1],
+      [0.22, -0.72, 1.16, 0.27, 0],
+      [-0.10, -0.82, 0.95, 0.21, 1],
+      [-0.80, 0.10, 1.00, 0.23, 1],
+      [0.80, -0.22, 0.98, 0.22, 0]
     ];
     pines.forEach(([px, pz, height, radius, variant], index) => {
       const pine = createDetailedPine({
@@ -880,9 +889,9 @@ export default {
         reeds.push(reed);
       }
     }
-    addReedCluster(-0.36, 0.3, 0.25, 0.43, 3);
-    addReedCluster(0.44, 0.31, 0.23, 0.39, 2);
-    addReedCluster(-0.57, 0.12, 0.21, 0.35, 2);
+    addReedCluster(-0.44, 0.64, 0.32, 0.54, 3);
+    addReedCluster(0.62, 0.47, 0.3, 0.5, 2);
+    addReedCluster(-0.82, 0.36, 0.28, 0.46, 2);
 
     /* ---------------- Frosty twig shrubs at the front ---------------- */
 
@@ -896,10 +905,10 @@ export default {
     });
     const berryMat = std(0x9c2428, { roughness: 0.5, envMapIntensity: 0.7 });
     for (const [px, pz, w, h, seed] of [
-      [-0.4, 0.45, 0.27, 0.18, 1],
-      [0.38, 0.45, 0.25, 0.16, 2],
-      [0.05, 0.5, 0.21, 0.145, 3],
-      [-0.65, 0.25, 0.2, 0.135, 4]
+      [-0.50, 0.62, 0.34, 0.22, 1],
+      [0.44, 0.64, 0.32, 0.2, 2],
+      [0.02, 0.74, 0.28, 0.18, 3],
+      [-0.86, 0.28, 0.26, 0.17, 4]
     ]) {
       const shrub = createFrostShrub({
         twigMat, snowMaterial: snowPlainMat, berryMat, width: w, height: h, seed
@@ -994,7 +1003,7 @@ export default {
     const splashRingMat = new THREE.MeshBasicMaterial({
       color: 0xe4f3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
     });
-    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.088, 0.124, mobile ? 22 : 32), splashRingMat);
+    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.162, mobile ? 22 : 32), splashRingMat);
     splashRing.rotation.x = -Math.PI / 2;
     splashRing.position.set(HOLE.x, ICE_Y + 0.012, HOLE.z);
     splashRing.visible = false;
@@ -1054,16 +1063,16 @@ export default {
         const pop = Math.min(1, jp * 6, (1 - jp) * 6);
         fish.visible = true;
         fish.position.set(
-          HOLE.x + 0.04 * jp,
-          ICE_Y + 0.012 + arc * 0.56,
-          HOLE.z + 0.052 * arc
+          HOLE.x + 0.05 * jp,
+          ICE_Y + 0.012 + arc * 0.64,
+          HOLE.z + 0.065 * arc
         );
         fish.rotation.set(
           0.24 * Math.sin(jp * 8.0),
           0.52 * arc - 0.25,
           0.62 + jp * 4.9
         );
-        fish.scale.setScalar(1.55 * Math.max(0.1, pop));
+        fish.scale.setScalar(1.95 * Math.max(0.1, pop));
       } else {
         fish.visible = false;
       }
@@ -1077,11 +1086,11 @@ export default {
           const { angle, radial, vy } = drop.userData;
           drop.visible = sq < 0.96;
           drop.position.set(
-            HOLE.x + Math.cos(angle) * radial * sq * 0.14,
-            ICE_Y + 0.014 + (vy * sq - 2.0 * sq * sq) * 0.46,
-            HOLE.z + Math.sin(angle) * radial * sq * 0.12
+            HOLE.x + Math.cos(angle) * radial * sq * 0.18,
+            ICE_Y + 0.014 + (vy * sq - 2.0 * sq * sq) * 0.52,
+            HOLE.z + Math.sin(angle) * radial * sq * 0.16
           );
-          drop.scale.setScalar(1.18 - sq * 0.5);
+          drop.scale.setScalar(1.4 - sq * 0.55);
         }
       } else {
         splashRing.visible = false;

@@ -4,7 +4,7 @@ import { mergeStaticMeshes } from '../utils/merge.js';
 import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
   createBoughTexture, createKnitSet, createPaintedWoodSet, createMasonryTexture,
-  createCobbleTexture, createSnowBasin, createDetailedPine, createFractalTree, cablePoint, tubeAlong, resetMaterialCache
+  createCobbleTexture, createSnowBasin, createDetailedPine, cablePoint, tubeAlong, resetMaterialCache
 } from './kit.js';
 
 function boughMaterial(texture) {
@@ -47,18 +47,22 @@ export default {
     const rnd = mulberry32(11235);
 
     const TOP = -0.5;
-    const PLAZA = { x: 0, z: 0.04, r: 0.35, y: TOP + 0.032 };
+    const PLAZA = { x: 0, z: 0.06, r: 0.34, y: TOP + 0.032 };
 
     /* ---------------- Shared materials ---------------- */
 
     const snowPlain = snowMat({ roughness: 0.85 });
+    const snowKnit = createKnitSet('#f1f5ff', '#d5e2f4', mobile);
     const snowGroundMat = snowMat({
       vertexColors: true,
-      bumpMap: createKnitSet('#f1f5ff', '#d5e2f4', mobile).bumpMap,
+      bumpMap: snowKnit.bumpMap,
+      normalMap: snowKnit.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
       bumpScale: 0.008,
       roughness: 0.88
     });
     snowGroundMat.bumpMap.repeat.set(6, 6);
+    snowGroundMat.normalMap.repeat.set(6, 6);
     const boughA = boughMaterial(createBoughTexture(mobile, 0));
     const boughB = boughMaterial(createBoughTexture(mobile, 1));
     const barkMat = std(0x4a3122, { roughness: 0.95, envMapIntensity: 0.3 });
@@ -101,36 +105,29 @@ export default {
     /* ---------------- Snow basin ---------------- */
 
     const footprints = [
-      { x: 0, z: -0.44, r: 0.28, s: 0.42 },     // town hall
-      { x: -0.41, z: -0.3, r: 0.2, s: 0.4 },
-      { x: 0.41, z: -0.3, r: 0.2, s: 0.4 },
-      { x: -0.53, z: -0.04, r: 0.16, s: 0.36 },
-      { x: 0.53, z: -0.04, r: 0.16, s: 0.36 },
-      { x: -0.33, z: 0.31, r: 0.16, s: 0.36 },  // stalls
-      { x: 0.41, z: 0.33, r: 0.16, s: 0.36 },
-      { x: -0.53, z: 0.16, r: 0.14, s: 0.34 },
-      { x: 0.44, z: 0.09, r: 0.19, s: 0.4 },    // band stage
-      { x: 0.26, z: -0.15, r: 0.16, s: 0.38 },  // big tree
-      { x: -0.12, z: 0.43, r: 0.1, s: 0.3 },    // snowmen
-      { x: -0.34, z: 0.53, r: 0.08, s: 0.28 },
-      { x: 0.13, z: 0.46, r: 0.08, s: 0.28 },
-      { x: 0.64, z: 0.3, r: 0.1, s: 0.3 },      // small pine
-      { x: -0.64, z: 0.08, r: 0.11, s: 0.3 }
+      { x: -0.06, z: -0.30, r: 0.34, s: 0.42 },  // town hall (centre-back)
+      { x: 0.69, z: -0.61, r: 0.30, s: 0.4 },    // curved building, back-right glass
+      { x: 0.92, z: 0.07, r: 0.26, s: 0.38 },    // curved building, right glass
+      { x: -0.70, z: -0.06, r: 0.26, s: 0.4 },   // big Christmas tree
+      { x: -0.64, z: 0.30, r: 0.17, s: 0.36 },   // market stall (front-left)
+      { x: -0.24, z: 0.68, r: 0.12, s: 0.32 },   // big snowman
+      { x: 0.36, z: 0.70, r: 0.09, s: 0.28 },    // small snowman
+      { x: 0.06, z: 0.34, r: 0.14, s: 0.34 },    // dancing couple
+      { x: 0.48, z: 0.26, r: 0.19, s: 0.38 }     // band stage
     ];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * TAU;
       footprints.push({
         x: PLAZA.x + Math.cos(a) * PLAZA.r * 1.02,
         z: PLAZA.z + Math.sin(a) * PLAZA.r * 1.02,
-        r: 0.055, s: 0.32
+        r: 0.055, s: 0.3
       });
     }
 
     const basin = createSnowBasin({
       radius: 1.16,
       topY: TOP,
-      edgeY: -0.87,
-      amp: 0.024,
+      amp: 0.022,
       seed: 23,
       footprints,
       mobile,
@@ -160,13 +157,13 @@ export default {
     /* ---------------- Buildings ---------------- */
 
     function addBuilding({
-      x, z, rotY, w, h, d, wallMat, roofMat, shutters, cols = 2, clock = false
+      x, z, rotY, w, h, d, wallMat, roofMat, shutters, cols = 2, clock = false, scale = 1.24
     }) {
       const g = new THREE.Group();
       const baseY = groundAt(x, z) - 0.03;
       g.position.set(x, baseY, z);
       g.rotation.y = rotY;
-      g.scale.setScalar(1.24);
+      g.scale.setScalar(scale);
       group.add(g);
 
       const plinthH = 0.045;
@@ -367,25 +364,293 @@ export default {
       return g;
     }
 
+    // The town hall stands free in the centre-back of the square.
     addBuilding({
-      x: 0, z: -0.44, rotY: 0, w: 0.42, h: 0.28, d: 0.21,
-      wallMat: wallCream, roofMat: roofDark, shutters: shutGreen, cols: 3, clock: true
+      x: -0.06, z: -0.30, rotY: 0.04, w: 0.50, h: 0.34, d: 0.25,
+      wallMat: wallCream, roofMat: roofDark, shutters: shutGreen, cols: 3, clock: true, scale: 1.45
     });
-    addBuilding({
-      x: -0.41, z: -0.3, rotY: 0.72, w: 0.24, h: 0.225, d: 0.19,
-      wallMat: wallOchre, roofMat: roofGreen, shutters: shutRed, cols: 2
+
+    /* ---------------- Curved buildings fitted flush to the glass ---------------- */
+
+    // A curved building follows the inside of the glass sphere. `angle` is the
+    // polar direction from +z toward +x, `arc` is its angular width and `depth`
+    // is its radial thickness. The back wall sits 4 mm inside the glass at every
+    // height, so there is no gap behind it and it never pokes outside.
+    function addCurvedBuilding({ angle, arc, depth, h, gh, wallMat, roofMat, shutters, cols = 3, chimney: withChimney = false }) {
+      const g = new THREE.Group();
+      const centreR = 0.9;
+      const baseY = groundAt(Math.sin(angle) * centreR, Math.cos(angle) * centreR) - 0.014;
+      g.position.set(0, baseY, 0);
+      g.rotation.y = angle;
+      group.add(g);
+
+      const halfArc = arc * 0.5;
+      const R_SAFE = 1.13;
+      const rGlass = (y) => Math.sqrt(Math.max(0.05, R_SAFE * R_SAFE - Math.pow(baseY + y, 2)));
+      const rBack = (y) => rGlass(y) + 0.004;
+      const rFront = (y) => rBack(y) - depth;
+      const segs = mobile ? 12 : 20;
+      const rows = mobile ? 3 : 5;
+      const yTop = h + gh;
+
+      function stripGeometry({ nCols, rowCount, point, flip = false, uvU = 1, uvV = 1 }) {
+        const pos = [];
+        const uv = [];
+        const idx = [];
+        const rc = rowCount + 1;
+        for (let j = 0; j <= nCols; j++) {
+          for (let k = 0; k <= rowCount; k++) {
+            const p = point(j / nCols, k / rowCount);
+            pos.push(p[0], p[1], p[2]);
+            uv.push((j / nCols) * uvU, (k / rowCount) * uvV);
+          }
+        }
+        for (let j = 0; j < nCols; j++) {
+          for (let k = 0; k < rowCount; k++) {
+            const a = j * rc + k;
+            const b = a + 1;
+            const c = (j + 1) * rc + k;
+            const d = c + 1;
+            if (flip) idx.push(a, b, c, b, d, c);
+            else idx.push(a, c, b, c, d, b);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // Arc point: u across the arc, r radius from the globe axis, y height.
+      const arcPoint = (u, r, y) => {
+        const a = -halfArc + u * halfArc * 2;
+        return [Math.sin(a) * r, y, Math.cos(a) * r];
+      };
+
+      // Front wall (faces the square) and back wall (against the glass).
+      const frontWall = new THREE.Mesh(
+        stripGeometry({
+          nCols: segs,
+          rowCount: rows,
+          point: (u, v) => {
+            const y = 0.02 + v * (h - 0.02);
+            return arcPoint(u, rFront(y), y);
+          },
+          flip: true,
+          uvU: arc * 0.9,
+          uvV: h * 2.4
+        }),
+        wallMat
+      );
+      g.add(frontWall);
+      const backWall = new THREE.Mesh(
+        stripGeometry({
+          nCols: segs,
+          rowCount: rows,
+          point: (u, v) => {
+            const y = 0.02 + v * (h - 0.02);
+            return arcPoint(u, rBack(y), y);
+          },
+          flip: false,
+          uvU: arc * 0.9,
+          uvV: h * 2.4
+        }),
+        wallMat
+      );
+      g.add(backWall);
+
+      // Curved stone plinth band and timber bands on the front face.
+      g.add(new THREE.Mesh(
+        stripGeometry({
+          nCols: segs,
+          rowCount: 1,
+          point: (u, v) => {
+            const y = v * 0.07;
+            return arcPoint(u, rFront(0.02 + y) - 0.012, y);
+          },
+          flip: true
+        }),
+        stoneMat
+      ));
+      for (const by of [0.09, h * 0.52, h - 0.016]) {
+        g.add(new THREE.Mesh(
+          stripGeometry({
+            nCols: segs,
+            rowCount: 1,
+            point: (u, v) => arcPoint(u, rFront(by + v * 0.018) - 0.014, by + v * 0.018),
+            flip: true
+          }),
+          trimMat
+        ));
+      }
+      // Vertical timber posts on the front face.
+      for (const u of [0.03, 0.265, 0.5, 0.735, 0.97]) {
+        const a = -halfArc + u * halfArc * 2;
+        const yMid = h * 0.5 + 0.03;
+        const rr = rFront(yMid) - 0.016;
+        const post = new THREE.Mesh(rbox(0.018, h - 0.07, 0.02, 0.006, 1), trimMat);
+        post.position.set(Math.sin(a) * rr, yMid, Math.cos(a) * rr);
+        post.rotation.y = a;
+        g.add(post);
+      }
+
+      // Roof: two curved slopes meeting at a ridge arc, with thick snow on top.
+      const eaveF = { r: rFront(h) - 0.02, y: h + 0.004 };
+      const eaveB = { r: rBack(h) + 0.02, y: h + 0.004 };
+      const ridge = { r: rBack(yTop) - depth * 0.5, y: yTop };
+      const slope = (from, to, flip) => stripGeometry({
+        nCols: segs,
+        rowCount: 3,
+        point: (u, v) => arcPoint(u, from.r + (to.r - from.r) * v, from.y + (to.y - from.y) * v),
+        flip
+      });
+      g.add(new THREE.Mesh(slope(eaveF, ridge, true), roofMat));
+      g.add(new THREE.Mesh(slope(eaveB, ridge, false), roofMat));
+      g.add(new THREE.Mesh(slope({ r: eaveF.r - 0.005, y: eaveF.y + 0.028 }, { r: ridge.r, y: ridge.y + 0.034 }, true), snowPlain));
+      g.add(new THREE.Mesh(slope({ r: eaveB.r + 0.005, y: eaveB.y + 0.028 }, { r: ridge.r, y: ridge.y + 0.034 }, false), snowPlain));
+      // Snow roll along the ridge.
+      const ridgePts = [];
+      for (let i = 0; i <= 8; i++) {
+        const a = -halfArc + (i / 8) * halfArc * 2;
+        ridgePts.push(new THREE.Vector3(Math.sin(a) * ridge.r, ridge.y + 0.04, Math.cos(a) * ridge.r));
+      }
+      g.add(tubeAlong(ridgePts, mobile ? 0.024 : 0.028, snowPlain, mobile ? 10 : 16, 6));
+
+      // End caps (gable ends at both sides of the arc).
+      const capPts = [
+        [rFront(0.02), 0.02], [rBack(0.02), 0.02], [rBack(h), h], [ridge.r, ridge.y], [rFront(h), h]
+      ];
+      for (const side of [-1, 1]) {
+        const a = side * halfArc;
+        const pos = [];
+        const uv = [];
+        for (const [pr, py] of capPts) {
+          pos.push(Math.sin(a) * pr, py, Math.cos(a) * pr);
+          uv.push(pr * 2, py * 2);
+        }
+        const idx = side < 0 ? [0, 1, 2, 0, 2, 3, 0, 3, 4] : [0, 2, 1, 0, 3, 2, 0, 4, 3];
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        g.add(new THREE.Mesh(geo, wallMat));
+      }
+
+      // Windows, frames, muntins, shutters, snowy sills.
+      const winW = 0.055;
+      const winH = 0.072;
+      const rowYs = [h * 0.33, h * 0.74];
+      for (let r = 0; r < rowYs.length; r++) {
+        const wy = rowYs[r];
+        for (let c = 0; c < cols; c++) {
+          const u = (c + 0.5) / cols;
+          const a = -halfArc + u * halfArc * 2;
+          if (r === 0 && Math.abs(u - 0.5) < 0.5 / cols) continue; // leave room for the door
+          const rr = rFront(wy);
+          const frame = new THREE.Mesh(rbox(winW + 0.024, winH + 0.024, 0.014, 0.006, 2), trimMat);
+          frame.position.set(Math.sin(a) * (rr - 0.008), wy, Math.cos(a) * (rr - 0.008));
+          frame.rotation.y = a;
+          g.add(frame);
+          const pane = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), windowMat);
+          pane.position.set(Math.sin(a) * (rr - 0.016), wy, Math.cos(a) * (rr - 0.016));
+          pane.rotation.y = a + Math.PI;
+          g.add(pane);
+          const mv = new THREE.Mesh(rbox(0.006, winH, 0.006, 0.002, 1), trimMat);
+          mv.position.set(Math.sin(a) * (rr - 0.022), wy, Math.cos(a) * (rr - 0.022));
+          mv.rotation.y = a;
+          g.add(mv);
+          const mh = new THREE.Mesh(rbox(winW, 0.006, 0.006, 0.002, 1), trimMat);
+          mh.position.copy(mv.position);
+          mh.rotation.y = a;
+          g.add(mh);
+          if (shutters) {
+            for (const side of [-1, 1]) {
+              const sa = a + side * ((winW * 0.5 + 0.022) / Math.max(0.1, rr));
+              const shutter = new THREE.Mesh(rbox(0.02, winH + 0.018, 0.008, 0.003, 1), shutters);
+              shutter.position.set(Math.sin(sa) * (rr - 0.008), wy, Math.cos(sa) * (rr - 0.008));
+              shutter.rotation.y = sa + side * 0.2;
+              g.add(shutter);
+            }
+          }
+          const sill = new THREE.Mesh(rbox(winW + 0.04, 0.014, 0.03, 0.005, 1), trimMat);
+          sill.position.set(Math.sin(a) * (rr - 0.02), wy - winH * 0.5 - 0.016, Math.cos(a) * (rr - 0.02));
+          sill.rotation.y = a;
+          g.add(sill);
+          const sillSnow = new THREE.Mesh(new THREE.SphereGeometry(winW * 0.58, 8, 5), snowPlain);
+          sillSnow.scale.set(1.0, 0.3, 0.42);
+          sillSnow.position.set(Math.sin(a) * (rr - 0.034), wy - winH * 0.5 - 0.006, Math.cos(a) * (rr - 0.034));
+          sillSnow.rotation.y = a;
+          g.add(sillSnow);
+        }
+      }
+
+      // Door with arch, wreath, knob and stone step at the centre of the arc.
+      const doorR = rFront(0.1) - 0.012;
+      const door = new THREE.Mesh(rbox(0.09, 0.15, 0.016, 0.012, 2), doorWood);
+      door.position.set(0, 0.098, doorR);
+      g.add(door);
+      const doorArch = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.016, 12, 1, false, 0, Math.PI), doorWood);
+      doorArch.rotation.x = Math.PI / 2;
+      doorArch.position.set(0, 0.173, doorR);
+      g.add(doorArch);
+      const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.008, 6, 14), wreathGreen);
+      wreath.position.set(0, 0.12, doorR - 0.012);
+      g.add(wreath);
+      const doorBow = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), berryMat);
+      doorBow.position.set(0, 0.1, doorR - 0.016);
+      g.add(doorBow);
+      const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 6), brassMat);
+      doorKnob.position.set(0.027, 0.09, doorR - 0.014);
+      g.add(doorKnob);
+      const step = new THREE.Mesh(rbox(0.13, 0.028, 0.06, 0.008, 1), stoneMat);
+      step.position.set(0, 0.012, rFront(0.02) - 0.052);
+      g.add(step);
+      const stepSnow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 5), snowPlain);
+      stepSnow.scale.set(1.5, 0.24, 0.6);
+      stepSnow.position.set(0.06, 0.034, rFront(0.02) - 0.05);
+      g.add(stepSnow);
+
+      // Chimney with cap and snow on the larger curved building.
+      let chimneyWorld = null;
+      if (withChimney) {
+        const ca = 0.12;
+        const cr = ridge.r - 0.03;
+        const chimney = new THREE.Mesh(rbox(0.07, 0.2, 0.07, 0.014, 2), stoneMat);
+        chimney.position.set(Math.sin(ca) * cr, yTop + 0.115, Math.cos(ca) * cr);
+        chimney.rotation.y = ca;
+        g.add(chimney);
+        const cap = new THREE.Mesh(rbox(0.084, 0.022, 0.084, 0.008, 1), roofMat);
+        cap.position.copy(chimney.position);
+        cap.position.y += 0.105;
+        cap.rotation.y = ca;
+        g.add(cap);
+        const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 6), snowPlain);
+        capSnow.scale.set(1.15, 0.45, 1.15);
+        capSnow.position.copy(cap.position);
+        capSnow.position.y += 0.02;
+        g.add(capSnow);
+        chimneyWorld = new THREE.Vector3(Math.sin(ca) * cr, yTop + 0.25, Math.cos(ca) * cr);
+      }
+
+      // Soft warm halo in front of the lit windows (packed into one glow draw).
+      g.updateMatrixWorld(true);
+      const haloWorld = g.localToWorld(new THREE.Vector3(0, h * 0.55, rFront(h * 0.55) - 0.22));
+      addHalo(haloWorld.x, haloWorld.y, haloWorld.z, 1.0, 0.64, 0.32);
+      const peak = g.localToWorld(new THREE.Vector3(0, ridge.y + 0.06, ridge.r));
+      const chimneyOut = chimneyWorld ? g.localToWorld(chimneyWorld) : null;
+      return { group: g, peak, chimney: chimneyOut };
+    }
+
+    const curvedA = addCurvedBuilding({
+      angle: 2.30, arc: 0.56, depth: 0.20, h: 0.33, gh: 0.14,
+      wallMat: wallOchre, roofMat: roofGreen, shutters: shutRed, cols: 3, chimney: true
     });
-    addBuilding({
-      x: 0.41, z: -0.3, rotY: -0.72, w: 0.24, h: 0.235, d: 0.19,
+    const curvedB = addCurvedBuilding({
+      angle: 1.50, arc: 0.50, depth: 0.19, h: 0.29, gh: 0.12,
       wallMat: wallBrick, roofMat: roofDark, shutters: shutGreen, cols: 2
-    });
-    addBuilding({
-      x: -0.53, z: -0.04, rotY: 1.28, w: 0.19, h: 0.2, d: 0.17,
-      wallMat: wallBlue, roofMat: roofDark, shutters: shutGreen, cols: 1
-    });
-    addBuilding({
-      x: 0.53, z: -0.04, rotY: -1.28, w: 0.19, h: 0.21, d: 0.17,
-      wallMat: wallCream, roofMat: roofGreen, shutters: shutRed, cols: 1
     });
 
     /* ---------------- Market stalls ---------------- */
@@ -400,11 +665,11 @@ export default {
       std(0xf0e2c6, { roughness: 0.8 })
     ];
 
-    function addStall({ x, z, rotY, canopyMat, seed = 1 }) {
+    function addStall({ x, z, rotY, canopyMat, seed = 1, scale = 1.24 }) {
       const g = new THREE.Group();
       g.position.set(x, groundAt(x, z) - 0.012, z);
       g.rotation.y = rotY;
-      g.scale.setScalar(1.24);
+      g.scale.setScalar(scale);
       group.add(g);
       const srnd = mulberry32(4200 + seed * 91);
 
@@ -487,8 +752,7 @@ export default {
       addHalo(haloWorld.x, haloWorld.y, haloWorld.z, 1.0, 0.6, 0.28);
       return g;
     }
-    addStall({ x: -0.38, z: 0.29, rotY: 0.5, canopyMat: canopyRed, seed: 1 });
-    addStall({ x: -0.55, z: 0.1, rotY: 1.05, canopyMat: canopyGreen, seed: 2 });
+    addStall({ x: -0.64, z: 0.30, rotY: 0.52, canopyMat: canopyRed, seed: 1, scale: 1.38 });
 
     if (glowTexture && haloPositions.length) {
       const haloGeo = new THREE.BufferGeometry();
@@ -512,25 +776,26 @@ export default {
 
     /* ---------------- Decorated Christmas tree and small pines ---------------- */
 
-    const treeX = 0.31;
-    const treeZ = -0.13;
+    const TREE = { x: -0.70, z: -0.06, height: 0.92, radius: 0.26 };
+    const treeX = TREE.x;
+    const treeZ = TREE.z;
     const treeBase = groundAt(treeX, treeZ) - 0.015;
     const tree = createDetailedPine({
-      height: 0.82, radius: 0.25, tiers: mobile ? 5 : 6,
+      height: TREE.height, radius: TREE.radius, tiers: mobile ? 5 : 6,
       needleMat: boughA, barkMat, coreMat, snowMaterial: snowPlain,
       mobile, variant: 4, x: treeX, y: treeBase, z: treeZ
     });
     group.add(tree);
 
-    const ornamentGeo = new THREE.SphereGeometry(0.0125, 8, 6);
+    const ornamentGeo = new THREE.SphereGeometry(0.013, 8, 6);
     const ornamentCols = [new THREE.Color().setRGB(3.2, 0.75, 0.4), new THREE.Color().setRGB(3.2, 2.0, 0.7), new THREE.Color().setRGB(0.65, 1.5, 2.6), new THREE.Color().setRGB(3.2, 0.9, 0.6)];
-    const ornamentCount = mobile ? 18 : 28;
+    const ornamentCount = mobile ? 20 : 30;
     const ornaments = new THREE.InstancedMesh(ornamentGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), ornamentCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < ornamentCount; i++) {
       const t = (i + 0.5) / ornamentCount;
-      const ty = treeBase + 0.15 + t * 0.6;
-      const rr = 0.225 * (1 - t * 0.8);
+      const ty = treeBase + 0.17 + t * 0.68;
+      const rr = 0.235 * (1 - t * 0.8);
       const a = i * 2.399 + 0.4;
       dummy.position.set(treeX + Math.cos(a) * rr, ty, treeZ + Math.sin(a) * rr);
       const s = 0.8 + (i % 3) * 0.16;
@@ -556,7 +821,7 @@ export default {
     const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.002, bevelSegments: 1, steps: 1 });
     starGeo.translate(0, 0, -0.004);
     const star = new THREE.Mesh(starGeo, glowMat(3.1, 2.3, 1.0));
-    star.position.set(treeX, treeBase + 0.87, treeZ);
+    star.position.set(treeX, treeBase + TREE.height * 1.06, treeZ);
     group.add(star);
     if (glowTexture) {
       const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -564,41 +829,25 @@ export default {
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
       starGlow.position.copy(star.position);
-      starGlow.scale.set(0.31, 0.31, 1);
+      starGlow.scale.set(0.34, 0.34, 1);
       group.add(starGlow);
-    }
-
-    const smallPines = [[-0.64, 0.08, 0.62, 0.2], [0.63, 0.3, 0.5, 0.17]];
-    smallPines.forEach(([px, pz, height, radius], i) => {
-      group.add(createDetailedPine({
-        height, radius, tiers: mobile ? 3 : 4,
-        needleMat: i ? boughB : boughA, barkMat, coreMat, snowMaterial: snowPlain,
-        mobile, variant: 7 + i, x: px, y: groundAt(px, pz) - 0.012, z: pz
-      }));
-    });
-
-    // Frosted fractal trees frame the back corners of the square.
-    for (const [fx, fz, fh, fs] of [[-0.63, -0.13, 0.5, 5], [0.63, -0.15, 0.44, 9]]) {
-      group.add(createFractalTree({
-        height: fh, depth: mobile ? 2 : 3, barkMat, snowMaterial: snowPlain,
-        mobile, seed: fs, x: fx, y: groundAt(fx, fz) - 0.01, z: fz
-      }));
     }
 
     /* ---------------- String lights overhead ---------------- */
 
     const cableMat = std(0x1d1512, { roughness: 0.9 });
-    const townHallPeak = new THREE.Vector3(0, groundAt(0, -0.44) + 0.58, -0.41);
-    const treeTop = new THREE.Vector3(treeX, treeBase + 0.87, treeZ);
-    const leftPeak = new THREE.Vector3(-0.39, groundAt(-0.41, -0.3) + 0.45, -0.27);
-    const rightPeak = new THREE.Vector3(0.39, groundAt(0.41, -0.3) + 0.46, -0.27);
+    // Hall tower finial: chimney/roof geometry is authored at local scale 1.45.
+    const townHallPeak = new THREE.Vector3(-0.06, groundAt(-0.06, -0.30) - 0.03 + 0.665 * 1.45, -0.30 - 0.02 * 1.45);
+    const treeTop = new THREE.Vector3(treeX, treeBase + TREE.height * 0.98, treeZ);
+    const Apeak = curvedA.peak;
+    const Bpeak = curvedB.peak;
+    const stallPeak = new THREE.Vector3(-0.64, groundAt(-0.64, 0.30) + 0.43, 0.30);
     const cables = [
-      [townHallPeak, treeTop, 0.06],
-      [townHallPeak, leftPeak, 0.05],
-      [townHallPeak, rightPeak, 0.05],
-      [leftPeak, rightPeak, 0.035],
-      [treeTop, rightPeak, 0.055],
-      [treeTop, leftPeak, 0.06]
+      [townHallPeak, treeTop, 0.055],
+      [townHallPeak, Apeak, 0.06],
+      [Apeak, Bpeak, 0.045],
+      [treeTop, stallPeak, 0.05],
+      [Bpeak, new THREE.Vector3(0.47, groundAt(0.48, 0.26) + 0.3, 0.2), 0.04]
     ];
     const bulbPositions = [];
     const bulbColors = [];
@@ -827,25 +1076,24 @@ export default {
       return g;
     }
 
-    addSnowman({ x: -0.2, z: 0.41, rotY: 0.12, scale: 1.08, coatIdx: 0, scarfIdx: 0, hatStyle: 'top', seed: 0 });
-    addSnowman({ x: -0.37, z: 0.48, rotY: 0.25, scale: 0.9, coatIdx: 1, scarfIdx: 1, hatStyle: 'beanie', seed: 2 });
-    addSnowman({ x: 0.02, z: 0.48, rotY: -0.2, scale: 0.8, coatIdx: 2, scarfIdx: 2, hatStyle: 'bucket', seed: 1 });
+    addSnowman({ x: -0.24, z: 0.68, rotY: 0.10, scale: 1.55, coatIdx: 0, scarfIdx: 0, hatStyle: 'top', seed: 0 });
+    addSnowman({ x: 0.36, z: 0.70, rotY: -0.22, scale: 1.1, coatIdx: 2, scarfIdx: 2, hatStyle: 'bucket', seed: 1 });
 
     /* ---------------- Small band playing in rhythm ---------------- */
 
-    const stageX = 0.39;
-    const stageZ = 0.31;
+    const stageX = 0.48;
+    const stageZ = 0.26;
     const stageY = groundAt(stageX, stageZ) - 0.01;
     const stage = new THREE.Group();
     stage.position.set(stageX, stageY, stageZ);
-    stage.rotation.y = -0.65;
-    stage.scale.setScalar(1.24);
+    stage.rotation.y = -0.62;
+    stage.scale.setScalar(1.22);
     group.add(stage);
-    const platform = new THREE.Mesh(rbox(0.37, 0.036, 0.18, 0.012, 2), woodMat);
+    const platform = new THREE.Mesh(rbox(0.32, 0.036, 0.19, 0.012, 2), woodMat);
     platform.position.y = 0.018;
     stage.add(platform);
-    const apron = new THREE.Mesh(rbox(0.36, 0.055, 0.012, 0.006, 1), canopyGreen);
-    apron.position.set(0, 0.03, 0.092);
+    const apron = new THREE.Mesh(rbox(0.31, 0.055, 0.012, 0.006, 1), canopyGreen);
+    apron.position.set(0, 0.03, 0.097);
     stage.add(apron);
     const stageTop = 0.036;
 
@@ -1020,22 +1268,9 @@ export default {
       return g;
     }
 
-    makeMusician({ lx: -0.125, coatIdx: 0, hatMat: musicianHats[0], instrument: 'fiddle', seed: 1 });
-    makeMusician({ lx: -0.04, coatIdx: 1, hatMat: musicianHats[1], instrument: 'accordion', seed: 2 });
-    makeMusician({ lx: 0.045, coatIdx: 2, hatMat: musicianHats[2], instrument: 'drum', seed: 3 });
-    makeMusician({ lx: 0.125, coatIdx: 3, hatMat: musicianHats[3], instrument: 'horn', seed: 4 });
-
-    // A tiny music stand with sheet pages.
-    const musicStand = new THREE.Group();
-    musicStand.position.set(0.4, stageTop, 0.072);
-    stage.add(musicStand);
-    const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.075, 6), ironMat);
-    standPole.position.y = 0.037;
-    musicStand.add(standPole);
-    const sheet = new THREE.Mesh(rbox(0.062, 0.042, 0.004, 0.002, 1), goodsMats[4]);
-    sheet.position.y = 0.082;
-    sheet.rotation.x = -0.35;
-    musicStand.add(sheet);
+    makeMusician({ lx: -0.1, coatIdx: 0, hatMat: musicianHats[0], instrument: 'fiddle', seed: 1 });
+    makeMusician({ lx: 0.0, coatIdx: 2, hatMat: musicianHats[2], instrument: 'drum', seed: 3 });
+    makeMusician({ lx: 0.1, coatIdx: 3, hatMat: musicianHats[3], instrument: 'horn', seed: 4 });
 
     /* ---------------- Slow-dancing couples ---------------- */
 
@@ -1226,9 +1461,9 @@ export default {
     }
 
     const couples = [];
-    function addCouple({ x, z, rotY, variant = 0, phase = 0 }) {
+    function addCouple({ x, z, rotY, variant = 0, phase = 0, scale = 1.55 }) {
       const couple = new THREE.Group();
-      const baseY = PLAZA.y + 0.004;
+      const baseY = Math.max(groundAt(x, z), PLAZA.y) + 0.004;
       couple.position.set(x, baseY, z);
       couple.rotation.y = rotY;
       const gent = buildGent(variant ? gentCoatB : gentCoatA, variant ? skinB : skinA, variant ? hairGrey : hairDark);
@@ -1238,7 +1473,7 @@ export default {
       lady.position.set(0.038, 0, 0);
       lady.rotation.y = -Math.PI / 2;
       couple.add(gent, lady);
-      couple.scale.setScalar(1.24);
+      couple.scale.setScalar(scale);
       // Merge each couple internally so its slow turn is only a few draw calls.
       mergeStaticMeshes(couple, { vertexColorSimple: true });
       couple.userData = { baseX: x, baseZ: z, baseY, baseRot: rotY, phase };
@@ -1246,21 +1481,24 @@ export default {
       couples.push(couple);
       return couple;
     }
-    addCouple({ x: -0.17, z: 0.07, rotY: 0.35, variant: 0, phase: 0 });
-    addCouple({ x: 0.15, z: 0.1, rotY: -2.2, variant: 1, phase: 1.7 });
+    addCouple({ x: 0.06, z: 0.34, rotY: 0.5, variant: 0, phase: 0, scale: 1.55 });
 
     /* ---------------- Chimney smoke (soft, looping sprites) ---------------- */
 
     const smokeSprites = [];
     if (glowTexture) {
-      for (const [cx, cz, baseY, phase] of [[-0.42, -0.3, -0.02, 0], [0.42, -0.3, -0.03, 0.5]]) {
+      const smokeSources = [
+        { x: 0.12, y: 0.36, z: -0.36, phase: 0 },
+        ...(curvedA.chimney ? [{ x: curvedA.chimney.x, y: curvedA.chimney.y, z: curvedA.chimney.z, phase: 0.5 }] : [])
+      ];
+      for (const src of smokeSources) {
         const smoke = new THREE.Sprite(new THREE.SpriteMaterial({
           map: glowTexture, color: 0xb9c2cf, transparent: true, opacity: 0.12,
           depthWrite: false, blending: THREE.NormalBlending
         }));
-        smoke.position.set(cx, baseY, cz);
+        smoke.position.set(src.x, src.y, src.z);
         smoke.scale.set(0.12, 0.12, 1);
-        smoke.userData = { baseY, phase };
+        smoke.userData = { baseY: src.y, phase: src.phase };
         group.add(smoke);
         smokeSprites.push(smoke);
       }

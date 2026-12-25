@@ -1,26 +1,31 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG } from './config.js';
 import { createSnow } from './snow.js';
 import { lathe } from './utils/geometry.js';
 import { mergeStaticMeshes } from './utils/merge.js';
 import { clamp, easeOutBack, easeOutCubic } from './utils/math.js';
 import { loadScene } from './scenes/index.js';
+import { createSnowBasin } from './scenes/kit.js';
 
 const CENTER = new THREE.Vector3(...CONFIG.globe.center); // world
 const LOCAL_CENTER = new THREE.Vector3(0, CONFIG.globe.center[1], 0);
 const GLOBE_RADIUS = CONFIG.globe.radius;
 
-function clearGroup(object) {
+function clearGroup(object, keepTextures = null) {
   for (let i = object.children.length - 1; i >= 0; i--) {
     const child = object.children[i];
-    clearGroup(child);
+    clearGroup(child, keepTextures);
     if (child.isMesh || child.isPoints || child.isSprite) {
       if (child.geometry) child.geometry.dispose();
       const materials = Array.isArray(child.material) ? child.material : [child.material];
       for (const material of materials) {
         if (!material) continue;
-        if (material.map && material.map.isCanvasTexture) material.map.dispose();
+        // Only free textures this scene owns; shared app textures stay alive
+        // for the table, letter and next globe.
+        for (const key of ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap']) {
+          const tex = material[key];
+          if (tex && tex.isCanvasTexture && !(keepTextures && keepTextures.has(tex))) tex.dispose();
+        }
         material.dispose();
       }
     }
@@ -33,52 +38,33 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   const group = new THREE.Group();
   group.position.set(...CONFIG.globe.world);
 
-  /* ---------------- Turned wooden plinth with a wide snug collar ---------------- */
+  /* ---------------- Turned wooden plinth: wide tier, glass seated on top ---------------- */
 
+  // Two smooth turned tiers only: a wide foot, then the wider top tier whose
+  // rounded shoulder rolls straight into the lip that hugs the glass. There is
+  // no narrow top tier or separate neck; the glass sits on the wide tier.
   const plinthProfile = [
-    [0.0, 0.0], [1.04, 0.0], [1.13, 0.017], [1.165, 0.052], [1.17, 0.115],
-    [1.135, 0.155], [1.02, 0.178], [0.975, 0.2], [0.96, 0.238], [0.945, 0.282],
-    [0.93, 0.335], [0.918, 0.42], [0.935, 0.455], [0.975, 0.485], [0.982, 0.52],
-    [0.955, 0.548], [0.91, 0.57], [0.898, 0.6], [0.898, 0.63], [0.882, 0.662],
-    [0.835, 0.7], [0.755, 0.728], [0.0, 0.745]
-  ];
-
-  // The neck and rounded lip hug the lower curve of the larger sphere.
-  const neckProfile = [
-    [0.775, 0.7], [0.798, 0.748], [0.805, 0.8], [0.796, 0.852],
-    [0.772, 0.905], [0.742, 0.945], [0.708, 0.982]
-  ];
-  const collarProfile = [
-    [0.615, 1.068], [0.648, 1.045], [0.682, 1.012], [0.708, 0.982]
+    [0.000, 0.000], [1.060, 0.000], [1.140, 0.010], [1.190, 0.032],
+    [1.215, 0.070], [1.222, 0.105], [1.212, 0.140], [1.180, 0.168],
+    [1.120, 0.188], [1.050, 0.198], [1.010, 0.206], [0.992, 0.222],
+    [0.984, 0.246], [0.982, 0.290], [0.986, 0.340], [0.990, 0.390],
+    [0.986, 0.440], [0.970, 0.490], [0.945, 0.532], [0.915, 0.566],
+    [0.888, 0.600], [0.870, 0.640], [0.860, 0.685], [0.858, 0.735],
+    [0.850, 0.800], [0.835, 0.860], [0.812, 0.915], [0.793, 0.965],
+    [0.778, 1.005], [0.766, 1.040], [0.756, 1.062], [0.745, 1.078],
+    [0.722, 1.092]
   ];
 
   const baseGroup = new THREE.Group();
 
-  const base = new THREE.Mesh(lathe(plinthProfile, mobile ? 56 : 88), mats.plinth);
+  const base = new THREE.Mesh(lathe(plinthProfile, mobile ? 64 : 104), mats.plinth);
   base.castShadow = true;
   base.receiveShadow = true;
   baseGroup.add(base);
 
-  const neck = new THREE.Mesh(lathe(neckProfile, mobile ? 56 : 88), mats.plinth);
-  neck.castShadow = true;
-  neck.receiveShadow = true;
-  baseGroup.add(neck);
-
-  // Thick, rounded turned-wood lip that the glass sits down into.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.074, 16, mobile ? 64 : 96), mats.plinth);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 1.0;
-  collar.castShadow = true;
-  collar.receiveShadow = true;
-  baseGroup.add(collar);
-
-  const innerRim = new THREE.Mesh(lathe(collarProfile, mobile ? 44 : 64), mats.plinth);
-  innerRim.receiveShadow = true;
-  baseGroup.add(innerRim);
-
-  // Two quiet brass bands on the turned wood.
-  for (const [radius, tube, y] of [[0.986, 0.019, 0.52], [0.808, 0.015, 0.748]]) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, mobile ? 64 : 96), mats.brass);
+  // Two quiet brass bands on the turned wood: foot step and shoulder.
+  for (const [radius, tube, y] of [[0.998, 0.017, 0.214], [0.864, 0.014, 0.663]]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, mobile ? 64 : 112), mats.brass);
     band.rotation.x = Math.PI / 2;
     band.position.y = y;
     baseGroup.add(band);
@@ -87,26 +73,94 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   mergeStaticMeshes(baseGroup);
   group.add(baseGroup);
 
-  /* ---------------- Raised brass nameplate ---------------- */
+  /* ---------------- Curved brass nameplate wrapped around the base ---------------- */
+
+  const PLATE = {
+    y: 0.362,
+    height: 0.262,
+    arc: 0.98,
+    innerR: 0.978,
+    outerR: 1.016,
+    bevel: 0.016
+  };
+
+  // A curved band extruded around the plinth axis. The cross-section profile is
+  // rounded at both edges, and the grid is subdivided along the arc so the
+  // brass catches light smoothly all the way around.
+  function curvedBandGeometry({ innerR, outerR, halfHeight, halfArc, segments = 40, bevel = 0.012 }) {
+    const H = halfHeight;
+    const br = Math.min(bevel, H * 0.45);
+    const profile = [
+      [innerR, -H],
+      [outerR - br * 0.6, -H],
+      [outerR - br * 0.14, -H + br * 0.16],
+      [outerR, -H + br * 0.55],
+      [outerR, -H + br * 1.15],
+      [outerR, 0],
+      [outerR, H - br * 1.15],
+      [outerR, H - br * 0.55],
+      [outerR - br * 0.14, H - br * 0.16],
+      [outerR - br * 0.6, H],
+      [innerR, H]
+    ];
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const rows = profile.length;
+    const cols = segments + 1;
+    for (let j = 0; j < cols; j++) {
+      const a = -halfArc + (j / segments) * halfArc * 2;
+      const sa = Math.sin(a);
+      const ca = Math.cos(a);
+      for (let k = 0; k < rows; k++) {
+        const [r, y] = profile[k];
+        positions.push(sa * r, y, ca * r);
+        uvs.push((a * outerR) / (halfArc * 2 * outerR) + 0.5, (y + H) / (H * 2));
+      }
+    }
+    for (let j = 0; j < segments; j++) {
+      for (let k = 0; k < rows - 1; k++) {
+        const a = j * rows + k;
+        const b = j * rows + k + 1;
+        const c = (j + 1) * rows + k;
+        const d = (j + 1) * rows + k + 1;
+        indices.push(a, c, b, c, d, b);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
 
   const plate = new THREE.Group();
-  plate.position.set(0, 0.345, 0.952);
-  plate.rotation.x = -0.1;
+  plate.position.set(0, PLATE.y, 0);
   group.add(plate);
 
   const plateMesh = new THREE.Mesh(
-    new RoundedBoxGeometry(1.08, 0.292, 0.042, 4, 0.032),
+    curvedBandGeometry({
+      innerR: PLATE.innerR,
+      outerR: PLATE.outerR,
+      halfHeight: PLATE.height * 0.5,
+      halfArc: PLATE.arc * 0.5,
+      segments: mobile ? 28 : 44,
+      bevel: PLATE.bevel
+    }),
     mats.antiqueBrass
   );
   plateMesh.castShadow = true;
   plateMesh.receiveShadow = true;
   plate.add(plateMesh);
 
-  const rivetGeo = new THREE.SphereGeometry(0.016, 10, 8);
+  const rivetGeo = new THREE.SphereGeometry(0.015, 10, 8);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
+      const a = sx * (PLATE.arc * 0.5 - 0.105);
+      const rr = PLATE.outerR + 0.006;
       const rivet = new THREE.Mesh(rivetGeo, mats.brass);
-      rivet.position.set(sx * 0.487, sy * 0.108, 0.024);
+      rivet.position.set(Math.sin(a) * rr, sy * PLATE.height * 0.31, Math.cos(a) * rr);
       rivet.castShadow = true;
       plate.add(rivet);
     }
@@ -131,8 +185,45 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2
   });
-  const engraveMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.236), engraveMat);
-  engraveMesh.position.set(0, 0, 0.0235);
+
+  // The lettering follows the curve of the plate, wrapped on a thin shell just
+  // above the brass face so the name bends around the base with it.
+  function engravedShellGeometry() {
+    const halfArc = PLATE.arc * 0.5 - 0.045;
+    const faceH = PLATE.height * 0.5 - PLATE.bevel * 0.9;
+    const R = PLATE.outerR + 0.0022;
+    const segs = mobile ? 24 : 36;
+    const rows = 6;
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    for (let j = 0; j <= segs; j++) {
+      const u = j / segs;
+      const a = -halfArc + u * halfArc * 2;
+      for (let k = 0; k <= rows; k++) {
+        const v = k / rows;
+        positions.push(Math.sin(a) * R, -faceH + v * faceH * 2, Math.cos(a) * R);
+        uvs.push(u, v);
+      }
+    }
+    const cols = rows + 1;
+    for (let j = 0; j < segs; j++) {
+      for (let k = 0; k < rows; k++) {
+        const a = j * cols + k;
+        const b = a + 1;
+        const c = (j + 1) * cols + k;
+        const d = c + 1;
+        indices.push(a, c, b, c, d, b);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+  const engraveMesh = new THREE.Mesh(engravedShellGeometry(), engraveMat);
   engraveMesh.renderOrder = 6;
   plate.add(engraveMesh);
 
@@ -364,7 +455,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   /* ---------------- Varied, light snow ---------------- */
 
   const snow = createSnow({
-    count: mobile ? 140 : 420,
+    count: mobile ? 150 : 440,
     radius: GLOBE_RADIUS * 0.955,
     texture: mats.textures.snow,
     pixelScale: 1900,
@@ -373,6 +464,29 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   });
   snow.points.position.copy(LOCAL_CENTER);
   group.add(snow.points);
+
+  // A plain snow ground for the waiting (locked) globe, so it is sealed to the
+  // collar too. Scenes bring their own detailed basin and hide this one.
+  const lockedSnowMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.86,
+    metalness: 0,
+    emissive: new THREE.Color(0x2c3a58),
+    emissiveIntensity: 0.34,
+    envMapIntensity: 0.5
+  });
+  const lockedBasin = createSnowBasin({
+    radius: GLOBE_RADIUS,
+    topY: -0.5,
+    amp: 0.02,
+    seed: 3,
+    footprints: [],
+    mobile,
+    material: lockedSnowMat
+  });
+  lockedBasin.mesh.position.copy(LOCAL_CENTER);
+  group.add(lockedBasin.mesh);
 
   /* ---------------- Grounding shadow and a quiet warm pool ---------------- */
 
@@ -409,10 +523,31 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   lightPool.renderOrder = 3;
   group.add(lightPool);
 
+  // Soft volumetric haze from the warm key-light side behind the glass.
+  if (mats?.textures?.glow) {
+    const haze = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mats.textures.glow,
+      color: 0xffd4ac,
+      transparent: true,
+      opacity: mobile ? 0.055 : 0.075,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false
+    }));
+    haze.position.set(-0.72, 2.98, -1.3);
+    haze.scale.set(4.2, 3.5, 1);
+    haze.renderOrder = 1;
+    group.add(haze);
+  }
+
   /* ---------------- Scene slot (lazy loaded) ---------------- */
 
   const sceneRoot = new THREE.Group();
   sceneRoot.position.copy(LOCAL_CENTER);
+  const sharedTextures = new Set(
+    Object.values(mats?.textures || {}).filter((tex) => tex && tex.isTexture)
+  );
   sceneRoot.visible = false;
   group.add(sceneRoot);
 
@@ -425,7 +560,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   function clearScene() {
     loadToken++;
     if (sceneHandle) {
-      clearGroup(sceneRoot);
+      clearGroup(sceneRoot, sharedTextures);
       sceneHandle = null;
       sceneName = null;
       reveal = 0;
@@ -434,6 +569,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
       sceneRoot.rotation.set(0, 0, 0);
       sceneRoot.position.copy(LOCAL_CENTER);
     }
+    lockedBasin.visible = true;
   }
 
   function applyReveal() {
@@ -441,9 +577,11 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     reveal = clamp(pendingReveal);
     if (reveal <= 0.001) {
       sceneRoot.visible = false;
+      lockedBasin.visible = true;
       return;
     }
     sceneRoot.visible = true;
+    lockedBasin.visible = false;
     const s = 0.14 + 0.86 * easeOutBack(reveal, 0.85);
     sceneRoot.scale.setScalar(Math.max(0.02, s));
     sceneRoot.position.set(0, LOCAL_CENTER.y + (1 - easeOutCubic(reveal)) * -0.07, 0);
@@ -502,17 +640,19 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
 
   function getPlateAnchorWorld(target = new THREE.Vector3()) {
     plate.updateWorldMatrix(true, false);
-    return plate.localToWorld(target.set(0, 0.0, 0.045)).clone();
+    return plate.localToWorld(target.set(0, 0.0, PLATE.outerR + 0.03)).clone();
   }
 
   function getPlateRightWorld(target = new THREE.Vector3()) {
     plate.updateWorldMatrix(true, false);
-    return plate.localToWorld(target.set(0.54, 0, 0.045)).clone();
+    const a = PLATE.arc * 0.5 * 0.9;
+    const r = PLATE.outerR + 0.02;
+    return plate.localToWorld(target.set(Math.sin(a) * r, 0, Math.cos(a) * r)).clone();
   }
 
   function getPlateUpWorld(target = new THREE.Vector3()) {
     plate.updateWorldMatrix(true, false);
-    return plate.localToWorld(target.set(0, 0.145, 0.045)).clone();
+    return plate.localToWorld(target.set(0, PLATE.height * 0.48, PLATE.outerR + 0.02)).clone();
   }
 
   function update(time, dt) {

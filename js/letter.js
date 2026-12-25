@@ -50,9 +50,14 @@ function makeSealStampTexture(fontFamily) {
 export function createLetter({ mats, quality = {} }) {
   const group = new THREE.Group();
   group.visible = false;
+  // Build in a centred content group, then lay the envelope flat on the
+  // table to the right of the globe, seal face up.
+  const content = new THREE.Group();
+  content.position.set(0, -H * 0.5, 0);
+  group.add(content);
 
-  const basePosition = new THREE.Vector3(0.82, 0.009, 1.225);
-  const baseRotation = new THREE.Euler(-0.2, -0.27, 0.11, 'YXZ');
+  const basePosition = new THREE.Vector3(0.93, 0.026, 1.70);
+  const baseRotation = new THREE.Euler(-Math.PI / 2, -0.60, 0, 'YXZ');
   group.position.copy(basePosition);
   group.rotation.copy(baseRotation);
 
@@ -79,7 +84,7 @@ export function createLetter({ mats, quality = {} }) {
   body.position.set(0, H / 2, 0);
   body.castShadow = true;
   body.receiveShadow = true;
-  group.add(body);
+  content.add(body);
 
   /* ---------- Folded flap with a hairline gold edge ---------- */
 
@@ -110,7 +115,7 @@ export function createLetter({ mats, quality = {} }) {
   const flap = new THREE.Mesh(flapGeo, flapMat);
   flap.position.set(0, 0, 0.023);
   flap.castShadow = true;
-  group.add(flap);
+  content.add(flap);
 
   const goldPath = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-W / 2 + 0.026, H - 0.026, 0.044),
@@ -123,7 +128,7 @@ export function createLetter({ mats, quality = {} }) {
     new THREE.TubeGeometry(goldPath, 44, 0.0042, 6, false),
     mats.brass
   );
-  group.add(goldEdge);
+  content.add(goldEdge);
 
   /* ---------- Red wax seal, stamped "J" ---------- */
 
@@ -157,13 +162,13 @@ export function createLetter({ mats, quality = {} }) {
   const seal = new THREE.Mesh(sealGeo, waxMat);
   seal.position.set(0, H * 0.485, 0.06);
   seal.castShadow = true;
-  group.add(seal);
+  content.add(seal);
 
   const rimMat = waxMat.clone();
   rimMat.color.setHex(0x771015);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.091, 0.011, 10, 44), rimMat);
   rim.position.set(0, H * 0.485, 0.094);
-  group.add(rim);
+  content.add(rim);
 
   const stampMap = makeSealStampTexture();
   stampMap.anisotropy = Math.min(8, quality.anisotropy || 4);
@@ -179,7 +184,7 @@ export function createLetter({ mats, quality = {} }) {
   const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), stampMat);
   stamp.position.set(0, H * 0.485, 0.101);
   stamp.renderOrder = 8;
-  group.add(stamp);
+  content.add(stamp);
 
   // A small warm glint that draws the eye to the seal.
   const sealGlow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -194,7 +199,7 @@ export function createLetter({ mats, quality = {} }) {
   sealGlow.position.set(0, H * 0.485, 0.11);
   sealGlow.scale.set(0.5, 0.5, 1);
   sealGlow.renderOrder = 7;
-  group.add(sealGlow);
+  content.add(sealGlow);
 
   let visibleReveal = 0;
 
@@ -209,12 +214,13 @@ export function createLetter({ mats, quality = {} }) {
     const ease = easeOutCubic(visibleReveal);
     const pop = 0.1 + 0.9 * easeOutBack(visibleReveal, 1.25);
 
+    // Settles down flat onto the table with a small turn into place.
     group.position.copy(basePosition);
-    group.position.y += (1 - ease) * 0.34;
+    group.position.y += (1 - ease) * 0.26;
     group.rotation.set(
-      baseRotation.x - (1 - ease) * 0.22,
-      baseRotation.y - (1 - ease) * 0.55,
-      baseRotation.z + (1 - ease) * 0.1,
+      baseRotation.x + (1 - ease) * 0.72,
+      baseRotation.y - (1 - ease) * 0.38,
+      baseRotation.z,
       'YXZ'
     );
     group.scale.setScalar(Math.max(0.02, pop));
@@ -235,17 +241,17 @@ export function createLetter({ mats, quality = {} }) {
 
   function getHotspotCenterWorld() {
     group.updateWorldMatrix(true, false);
-    return group.localToWorld(anchor.set(0, H * 0.5, 0.055)).clone();
+    return group.localToWorld(anchor.set(0, 0, 0.03)).clone();
   }
 
   function getHotspotRightWorld() {
     group.updateWorldMatrix(true, false);
-    return group.localToWorld(right.set(W * 0.52, H * 0.5, 0.055)).clone();
+    return group.localToWorld(right.set(W * 0.5, 0, 0.03)).clone();
   }
 
   function getHotspotTopWorld() {
     group.updateWorldMatrix(true, false);
-    return group.localToWorld(top.set(0, H * 1.02, 0.04)).clone();
+    return group.localToWorld(top.set(0, H * 0.48, 0.03)).clone();
   }
 
   function update(time) {

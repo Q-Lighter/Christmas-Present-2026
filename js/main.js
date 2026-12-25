@@ -330,7 +330,7 @@ function updateHotspots() {
       letter3d.getHotspotCenterWorld(),
       letter3d.getHotspotRightWorld(),
       letter3d.getHotspotTopWorld(),
-      { minW: mobile ? 96 : 88, minH: mobile ? 122 : 112, scaleX: 1.14, scaleY: 1.04 }
+      { minW: mobile ? 118 : 100, minH: mobile ? 82 : 68, scaleX: 1.1, scaleY: 1.25 }
     );
     if (rect) ui.positionHotspot(ui.letterHit, rect);
     else ui.hideHotspot(ui.letterHit);
@@ -442,7 +442,7 @@ function frame(now) {
   // Adaptive quality: step resolution down when the frame rate drops, then
   // drop bloom, then thin the snow. Once all steps are used it stays put.
   const fullyDegraded =
-    dpr <= MIN_DPR + 0.01 && !pipeline.bloomEnabled && snowDensity <= SNOW_MIN + 0.001;
+    dpr <= MIN_DPR + 0.01 && !pipeline.dofEnabled && !pipeline.bloomEnabled && snowDensity <= SNOW_MIN + 0.001;
   if (pageReady && !fullyDegraded && !document.hidden) {
     if (perfStart && now >= perfStart) {
       perfFrames++;
@@ -453,6 +453,8 @@ function frame(now) {
             dpr = Math.max(MIN_DPR, dpr - (mobile ? 0.12 : 0.18));
             dprOverride = dpr;
             resize();
+          } else if (pipeline.dofEnabled) {
+            pipeline.setDofEnabled(false);
           } else if (pipeline.bloomEnabled) {
             pipeline.setBloomEnabled(false);
           } else if (snowDensity > SNOW_MIN + 0.001) {

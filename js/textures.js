@@ -29,6 +29,34 @@ export function canvasTexture(canvas, options = {}) {
   return texture;
 }
 
+/**
+ * Turn a greyscale height/bump canvas into a tangent-space normal map
+ * canvas. Neighbours wrap, so tiling wood and metal textures stay seamless.
+ */
+export function heightToNormalCanvas(srcCanvas, strength = 2.2) {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const src = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = makeCanvas(w, h);
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(w, h);
+  const heightAt = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (heightAt(x + 1, y) - heightAt(x - 1, y)) * strength;
+      const dy = (heightAt(x, y + 1) - heightAt(x, y - 1)) * strength;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const idx = (y * w + x) * 4;
+      img.data[idx] = byte(((-dx * inv) * 0.5 + 0.5) * 255);
+      img.data[idx + 1] = byte(((-dy * inv) * 0.5 + 0.5) * 255);
+      img.data[idx + 2] = byte(((inv) * 0.5 + 0.5) * 255);
+      img.data[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return out;
+}
+
 /* ---------------- Deterministic value noise ---------------- */
 
 function hash2(ix, iy, seed) {
@@ -185,12 +213,20 @@ export function createWoodCanvases(options = {}) {
 export function createWoodSet(options = {}, anisotropy = 4) {
   const canvases = createWoodCanvases(options);
   const repeat = options.repeat || [1, 1];
-  return {
+  const set = {
     map: canvasTexture(canvases.color, { srgb: true, repeat, anisotropy }),
     roughnessMap: canvasTexture(canvases.roughness, { srgb: false, repeat, anisotropy }),
     bumpMap: canvasTexture(canvases.bump, { srgb: false, repeat, anisotropy }),
     canvases
   };
+  // Only the visible hero woods pay for a normal map at start-up.
+  if (options.normalStrength) {
+    set.normalMap = canvasTexture(
+      heightToNormalCanvas(canvases.bump, options.normalStrength),
+      { srgb: false, repeat, anisotropy }
+    );
+  }
+  return set;
 }
 
 /* ---------------- Brushed / metal noise ---------------- */

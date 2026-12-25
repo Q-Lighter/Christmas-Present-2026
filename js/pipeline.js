@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -262,14 +263,23 @@ export class Pipeline {
     this.composer = new EffectComposer(renderer, target);
     this.composer.renderToScreen = true;
 
-    // No depth-of-field pass: the room is baked and blurred once at start-up.
+    // The room behind is baked and blurred once at start-up, so the sharpest
+    // depth-of-field is only needed on desktop. Phones fake it with the bake.
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
+    this.bokehPass = null;
     this.bloomPass = null;
     this.gradePass = null;
 
     if (!mobile) {
+      this.bokehPass = new BokehPass(scene, camera, {
+        focus: 9.3,
+        aperture: 0.00016,
+        maxblur: 0.0042
+      });
+      this.composer.addPass(this.bokehPass);
+
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(1, 1),
         CONFIG.bloom.strength,
@@ -293,7 +303,15 @@ export class Pipeline {
   }
 
   get postPasses() {
-    return this.mobile ? 1 : 3;
+    return this.mobile ? 1 : 4;
+  }
+
+  get dofEnabled() {
+    return this.bokehPass ? this.bokehPass.enabled : false;
+  }
+
+  setDofEnabled(enabled) {
+    if (this.bokehPass) this.bokehPass.enabled = Boolean(enabled);
   }
 
   setBloomEnabled(enabled) {
@@ -316,6 +334,10 @@ export class Pipeline {
 
     this.composer.setPixelRatio(1);
     this.composer.setSize(cw, ch);
+
+    if (this.bokehPass) {
+      this.bokehPass.setSize(cw, ch);
+    }
 
     // Keep the bloom mip chain at half the composition resolution.
     if (this.bloomPass) {

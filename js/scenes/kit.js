@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { snowPillowGeometry } from '../utils/geometry.js';
 import { TAU, clamp, mulberry32, smoothstep } from '../utils/math.js';
-import { canvasTexture, fbm, makeCanvas } from '../textures.js';
+import { canvasTexture, fbm, makeCanvas, heightToNormalCanvas } from '../textures.js';
 
 export { TAU, clamp, mulberry32, smoothstep, canvasTexture, makeCanvas, fbm, snowPillowGeometry };
 
@@ -434,7 +434,8 @@ export function createKnitSet(baseHex = '#6e1f25', accentHex = '#a13c3d', mobile
   const repeat = [3, 3];
   return {
     map: canvasTexture(mapCanvas, { srgb: true, repeat, anisotropy: 4 }),
-    bumpMap: canvasTexture(bumpCanvas, { srgb: false, repeat, anisotropy: 4 })
+    bumpMap: canvasTexture(bumpCanvas, { srgb: false, repeat, anisotropy: 4 }),
+    normalMap: canvasTexture(heightToNormalCanvas(bumpCanvas, 2.6), { srgb: false, repeat, anisotropy: 4 })
   };
 }
 
@@ -746,15 +747,16 @@ export function createIceTexture(mobile = false, seed = 31) {
  * ===================================================================== */
 
 /**
- * Displaced snow floor that fills the bottom of the globe. A broad snow
- * plateau carries gentle drifts; the outer ring rolls down and turns inward
- * to meet the glass sphere just behind the wooden collar. Vertex colours bake
- * in blue shadow and contact AO under footprints, so it needs no extra pass.
+ * Displaced snow floor that fills the bottom of the globe. The snow plateau
+ * runs edge to edge across the full width of the glass at topY, then follows
+ * the inside of the glass sphere down below the collar line and closes with a
+ * solid bottom cap. There is no dark ring, gap or visible underside. Vertex
+ * colours bake in blue shadow and contact AO under footprints.
  */
 export function createSnowBasin({
   radius = 1.16,
   topY = -0.5,
-  edgeY = -0.87,
+  bottomY = null,
   amp = 0.022,
   seed = 5,
   footprints = [],
@@ -763,18 +765,21 @@ export function createSnowBasin({
   x = 0,
   z = 0
 }) {
-  const rimR = Math.sqrt(Math.max(0.01, radius * radius - edgeY * edgeY)) - 0.007;
-  const depth = topY - edgeY;
+  const inset = 0.006;
+  const rimR = Math.sqrt(Math.max(0.01, radius * radius - topY * topY)) - inset;
+  const floorY = bottomY === null ? topY - 0.56 : bottomY;
 
   const heightAt = (px, pz) => {
     const dx = px - x;
     const dz = pz - z;
     const r = Math.hypot(dx, dz);
     const t = clamp(r / rimR, 0, 1);
-    const roll = smoothstep(0.68, 1.0, t);
-    const n = fbm(px * 4.2 + 11.3, pz * 4.2 + 7.1, seed, 3) - 0.5;
-    const micro = fbm(px * 11.0 + 3.1, pz * 11.0 + 5.2, seed + 9, 2) - 0.5;
-    return topY - depth * roll + (n * amp * 1.5 + micro * amp * 0.45) * (0.3 + 0.7 * (1 - roll)) * smoothstep(0, 0.07, t);
+    // Gentle drifts on the plateau, a soft bank near the glass, zero at the rim.
+    const n = fbm(px * 3.4 + 11.3, pz * 3.4 + 7.1, seed, 3) - 0.5;
+    const micro = fbm(px * 9.0 + 3.1, pz * 9.0 + 5.2, seed + 9, 2) - 0.5;
+    const fade = 1 - smoothstep(0.86, 1.0, t);
+    const bank = Math.exp(-Math.pow((t - 0.925) / 0.045, 2)) * Math.min(0.026, amp * 1.3);
+    return topY + (n * amp * 1.5 + micro * amp * 0.45) * fade + bank;
   };
 
   const aoAt = (px, pz) => {
@@ -789,55 +794,45 @@ export function createSnowBasin({
     return clamp(ao, 0.26, 1);
   };
 
-  const rings = mobile ? 11 : 16;
-  const segs = mobile ? 40 : 60;
+  const rings = mobile ? 12 : 18;
+  const segs = mobile ? 44 : 64;
   const positions = [];
   const uvs = [];
   const colors = [];
   const indices = [];
 
-  const pushVertex = (px, py, pz, aoMul = 1) => {
+  const pushVertex = (px, py, pz, aoMul = 1, wallMix = 0) => {
     positions.push(px, py, pz);
     uvs.push(px / (rimR * 2) + 0.5, pz / (rimR * 2) + 0.5);
     const ao = aoAt(px, pz) * aoMul;
     // Sunlit snow stays creamy white; occluded snow drifts into cool blue.
-    colors.push(0.50 + 0.50 * ao, 0.60 + 0.40 * ao, 0.82 + 0.18 * ao);
+    const r = 0.50 + 0.50 * ao;
+    const g = 0.60 + 0.40 * ao;
+    const b = 0.82 + 0.18 * ao;
+    // The snow wall inside the glass is a little deeper blue in shadow.
+    colors.push(r * (1 - wallMix * 0.2), g * (1 - wallMix * 0.13), b * (1 - wallMix * 0.05));
   };
 
+  // ---- Plateau: centre fan + rings out to the glass wall.
   pushVertex(x, heightAt(x, z), z);
   for (let i = 1; i <= rings; i++) {
     const t = i / rings;
-    const r = rimR * Math.pow(t, 0.92);
+    const r = rimR * t;
     for (let s = 0; s < segs; s++) {
       const a = (s / segs) * TAU;
       const px = x + Math.cos(a) * r;
       const pz = z + Math.sin(a) * r;
-      pushVertex(px, heightAt(px, pz), pz);
+      // The outer ring meets the glass wall at exactly topY.
+      const py = i === rings ? topY : heightAt(px, pz);
+      pushVertex(px, py, pz);
     }
   }
-  // Skirt rings slide down along the inside of the glass and tuck into the collar.
-  const baseIndex = 1 + rings * segs;
-  const skirtSpecs = [
-    [edgeY - 0.032, 0.988, 0.72],
-    [edgeY - 0.082, 0.965, 0.5]
-  ];
-  skirtSpecs.forEach(([sy, rf, aoMul]) => {
-    const sr = Math.sqrt(Math.max(0.01, radius * radius - sy * sy)) * rf;
-    for (let s = 0; s < segs; s++) {
-      const a = (s / segs) * TAU;
-      pushVertex(x + Math.cos(a) * sr, sy, z + Math.sin(a) * sr, aoMul);
-    }
-  });
-
-  // Centre fan.
   for (let s = 0; s < segs; s++) {
     const a = 1 + s;
     const b = 1 + ((s + 1) % segs);
     indices.push(0, b, a);
   }
-  // Ring quads.
-  const totalMain = rings + 2;
-  for (let i = 0; i < totalMain - 1; i++) {
+  for (let i = 0; i < rings; i++) {
     const a0 = 1 + i * segs;
     const b0 = 1 + (i + 1) * segs;
     for (let s = 0; s < segs; s++) {
@@ -846,8 +841,60 @@ export function createSnowBasin({
       const b = a0 + s1;
       const c = b0 + s;
       const d = b0 + s1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
+  // ---- Wall: slides down along the inside of the glass into the collar.
+  // y samples get denser toward the bottom where the sphere curves in fast.
+  const wallYs = [];
+  const wallSteps = mobile ? 6 : 8;
+  for (let i = 1; i <= wallSteps; i++) {
+    const t = i / wallSteps;
+    // ease-in so the first steps hug the upper wall closely
+    wallYs.push(topY + (floorY - topY) * Math.pow(t, 1.35));
+  }
+  const wallStart = positions.length / 3;
+  wallYs.forEach((wy, wi) => {
+    const wr = Math.sqrt(Math.max(0.0004, radius * radius - wy * wy)) - inset;
+    const aoMul = 0.92 - 0.36 * ((wi + 1) / wallSteps);
+    for (let s = 0; s < segs; s++) {
+      const a = (s / segs) * TAU;
+      pushVertex(x + Math.cos(a) * wr, wy, z + Math.sin(a) * wr, aoMul, 1);
+    }
+  });
+  const plateauRim = 1 + rings * segs;
+  const ringIdx = (ring, s) => (ring === -1 ? plateauRim : wallStart + ring * segs) + (s % segs);
+  for (let ring = -1; ring < wallYs.length - 1; ring++) {
+    for (let s = 0; s < segs; s++) {
+      const a = ringIdx(ring, s);
+      const b = ringIdx(ring, s + 1);
+      const c = ringIdx(ring + 1, s);
+      const d = ringIdx(ring + 1, s + 1);
+      // Facing inward and up.
       indices.push(a, d, b, a, c, d);
     }
+  }
+
+  // ---- Solid bottom cap so the underside is sealed.
+  const capCentre = positions.length / 3;
+  positions.push(x, floorY - 0.015, z);
+  uvs.push(0.5, 0.5);
+  colors.push(0.22, 0.28, 0.42);
+  const capStart = positions.length / 3;
+  for (let s = 0; s < segs; s++) {
+    const a = (s / segs) * TAU;
+    const cr = Math.sqrt(Math.max(0.0004, radius * radius - floorY * floorY)) - inset;
+    positions.push(x + Math.cos(a) * cr, floorY, z + Math.sin(a) * cr);
+    uvs.push(0.5, 0.5);
+    colors.push(0.22, 0.28, 0.42);
+  }
+  const lastRing = wallStart + (wallYs.length - 1) * segs;
+  for (let s = 0; s < segs; s++) {
+    const s1 = (s + 1) % segs;
+    indices.push(capCentre, capStart + s, capStart + s1);
+    // Stitch the last wall ring to the cap ring (same radius and height).
+    indices.push(lastRing + s, capStart + s, capStart + s1, lastRing + s, capStart + s1, lastRing + s1);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -861,7 +908,7 @@ export function createSnowBasin({
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
-  return { mesh, heightAt, rimR };
+  return { mesh, heightAt, rimR, floorY };
 }
 
 /** Layered snow-laden pine built from a trunk, alpha-masked bough cards and snow clumps. */

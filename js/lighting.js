@@ -45,7 +45,9 @@ export function createLighting(scene, quality = {}) {
 
   const candleR = new THREE.PointLight(0xffaa5c, 0.8, 3.2, 2);
   candleR.position.set(1.48, 0.86, 2.0);
-  scene.add(candleR);
+  // Phones skip the weaker right-hand candle light; its flame and baked
+  // contact shadow still show.
+  if (!mobile) scene.add(candleR);
 
   // Cool light inside the snowglobe, placed by the snowglobe controller.
   const globe = new THREE.PointLight(0xbfd9ff, 1.5, 5.2, 2);

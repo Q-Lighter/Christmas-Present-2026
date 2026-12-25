@@ -9,7 +9,8 @@ import {
   createParchmentCanvas,
   createContactShadowTexture,
   createSnowTexture,
-  createWoodSet
+  createWoodSet,
+  heightToNormalCanvas
 } from './textures.js';
 
 export function createMaterials(renderer, quality = {}) {
@@ -28,7 +29,8 @@ export function createMaterials(renderer, quality = {}) {
       { x: 0.71, y: 0.67, r: 0.036, rings: 34 },
       { x: 0.9, y: 0.22, r: 0.028, rings: 28 }
     ],
-    repeat: [2.15, 1]
+    repeat: [2.15, 1],
+    normalStrength: 2.4
   }, anisotropy);
 
   const logWood = createWoodSet({
@@ -54,7 +56,8 @@ export function createMaterials(renderer, quality = {}) {
     palette: ['#190c08', '#351b10', '#562f1a'],
     grain: 23, vertical: true, bend: 3.0, contrast: 0.86, roughBase: 98, roughSpread: 86, streakFreq: 54,
     knots: [{ x: 0.6, y: 0.34, r: 0.042, rings: 26 }],
-    repeat: [3, 1]
+    repeat: [3, 1],
+    normalStrength: 2.2
   }, anisotropy);
 
   const floorWood = createWoodSet({
@@ -70,6 +73,10 @@ export function createMaterials(renderer, quality = {}) {
   const brassRepeat = [2, 1];
   const brassRough = canvasTexture(brassCanvases.roughness, { srgb: false, repeat: brassRepeat, anisotropy });
   const brassBump = canvasTexture(brassCanvases.bump, { srgb: false, repeat: brassRepeat, anisotropy });
+  const brassNormal = canvasTexture(
+    heightToNormalCanvas(brassCanvases.bump, 1.8),
+    { srgb: false, repeat: brassRepeat, anisotropy }
+  );
 
   const noiseCanvas = createNoiseBumpCanvas(128, 17);
   const noiseBump = canvasTexture(noiseCanvas, { srgb: false, repeat: [2, 2], anisotropy });
@@ -80,6 +87,8 @@ export function createMaterials(renderer, quality = {}) {
     map: tableWood.map,
     roughnessMap: tableWood.roughnessMap,
     bumpMap: tableWood.bumpMap,
+    normalMap: tableWood.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     bumpScale: 0.034,
     roughness: 1,
     metalness: 0,
@@ -114,6 +123,8 @@ export function createMaterials(renderer, quality = {}) {
     map: plinthWood.map,
     roughnessMap: plinthWood.roughnessMap,
     bumpMap: plinthWood.bumpMap,
+    normalMap: plinthWood.normalMap,
+    normalScale: new THREE.Vector2(0.5, 0.5),
     bumpScale: 0.026,
     roughness: 1,
     metalness: 0,
@@ -138,6 +149,8 @@ export function createMaterials(renderer, quality = {}) {
     roughness: 1,
     roughnessMap: brassRough,
     bumpMap: brassBump,
+    normalMap: brassNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
     bumpScale: 0.012,
     envMapIntensity: 2.25
   });
@@ -148,6 +161,8 @@ export function createMaterials(renderer, quality = {}) {
     roughness: 0.92,
     roughnessMap: brassRough,
     bumpMap: brassBump,
+    normalMap: brassNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
     bumpScale: 0.014,
     envMapIntensity: 2.7
   });

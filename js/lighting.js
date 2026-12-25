@@ -15,7 +15,7 @@ export function createLighting(scene, quality = {}) {
   key.position.set(-3.2, 6.2, 6.6);
   key.target.position.set(0.1, 0.72, 0.85);
   key.castShadow = true;
-  const shadowSize = mobile ? 1024 : 1536;
+  const shadowSize = mobile ? 768 : 1536;
   key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.camera.near = 2;
   key.shadow.camera.far = 26;

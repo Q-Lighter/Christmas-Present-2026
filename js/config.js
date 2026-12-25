@@ -6,13 +6,14 @@ export const CONFIG = {
   names: ['Grandad', 'Grandma', 'Harry', 'Mum'],
   storageKey: 'family-christmas-snowglobes:v1',
   globe: {
-    center: [0, 1.86, 0.35],
-    radius: 1.03,
+    center: [0, 1.95, 0.35],
+    radius: 1.16,
     world: [0, 0, 0.35]
   },
   quality: {
-    maxPixelRatio: 1.5,
-    mobileMinPixelRatio: 0.7,
+    desktopMaxPixelRatio: 1.5,
+    mobileMaxPixelRatio: 1.25,
+    mobileMinPixelRatio: 0.85,
     desktopMinPixelRatio: 0.85
   },
   bloom: {

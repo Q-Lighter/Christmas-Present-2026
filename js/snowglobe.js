@@ -5,11 +5,11 @@ import { createSnow } from './snow.js';
 import { lathe } from './utils/geometry.js';
 import { mergeStaticMeshes } from './utils/merge.js';
 import { clamp, easeOutBack, easeOutCubic } from './utils/math.js';
+import { loadScene } from './scenes/index.js';
 
 const CENTER = new THREE.Vector3(...CONFIG.globe.center); // world
 const LOCAL_CENTER = new THREE.Vector3(0, CONFIG.globe.center[1], 0);
 const GLOBE_RADIUS = CONFIG.globe.radius;
-const TAU = Math.PI * 2;
 
 function clearGroup(object) {
   for (let i = object.children.length - 1; i >= 0; i--) {
@@ -28,72 +28,69 @@ function clearGroup(object) {
   }
 }
 
-export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
+export function createSnowglobe({ mats, quality = {}, lights }) {
   const mobile = Boolean(quality.mobile);
   const group = new THREE.Group();
   group.position.set(...CONFIG.globe.world);
 
-  /* ---------------- Turned wooden plinth with a snug wooden collar ---------------- */
+  /* ---------------- Turned wooden plinth with a wide snug collar ---------------- */
 
   const plinthProfile = [
-    [0.0, 0.0], [1.02, 0.0], [1.11, 0.016], [1.155, 0.05], [1.16, 0.118],
-    [1.125, 0.156], [1.01, 0.178], [0.955, 0.2], [0.925, 0.24], [0.9, 0.285],
-    [0.878, 0.335], [0.862, 0.42], [0.878, 0.455], [0.915, 0.485], [0.92, 0.52],
-    [0.892, 0.548], [0.845, 0.568], [0.83, 0.6], [0.835, 0.63], [0.822, 0.66],
-    [0.78, 0.695], [0.71, 0.722], [0.0, 0.74]
+    [0.0, 0.0], [1.04, 0.0], [1.13, 0.017], [1.165, 0.052], [1.17, 0.115],
+    [1.135, 0.155], [1.02, 0.178], [0.975, 0.2], [0.96, 0.238], [0.945, 0.282],
+    [0.93, 0.335], [0.918, 0.42], [0.935, 0.455], [0.975, 0.485], [0.982, 0.52],
+    [0.955, 0.548], [0.91, 0.57], [0.898, 0.6], [0.898, 0.63], [0.882, 0.662],
+    [0.835, 0.7], [0.755, 0.728], [0.0, 0.745]
   ];
 
-  // The neck and rounded lip of the collar hug the lower curve of the sphere.
+  // The neck and rounded lip hug the lower curve of the larger sphere.
   const neckProfile = [
-    [0.735, 0.7], [0.752, 0.745], [0.754, 0.8], [0.74, 0.855],
-    [0.712, 0.91], [0.676, 0.95], [0.635, 0.982]
+    [0.775, 0.7], [0.798, 0.748], [0.805, 0.8], [0.796, 0.852],
+    [0.772, 0.905], [0.742, 0.945], [0.708, 0.982]
   ];
   const collarProfile = [
-    [0.58, 1.032], [0.6, 1.015], [0.622, 0.99], [0.635, 0.982]
+    [0.615, 1.068], [0.648, 1.045], [0.682, 1.012], [0.708, 0.982]
   ];
 
   const baseGroup = new THREE.Group();
 
-  const base = new THREE.Mesh(lathe(plinthProfile, mobile ? 64 : 88), mats.plinth);
+  const base = new THREE.Mesh(lathe(plinthProfile, mobile ? 56 : 88), mats.plinth);
   base.castShadow = true;
   base.receiveShadow = true;
   baseGroup.add(base);
 
-  const neck = new THREE.Mesh(lathe(neckProfile, mobile ? 64 : 88), mats.plinth);
+  const neck = new THREE.Mesh(lathe(neckProfile, mobile ? 56 : 88), mats.plinth);
   neck.castShadow = true;
   neck.receiveShadow = true;
   baseGroup.add(neck);
 
   // Thick, rounded turned-wood lip that the glass sits down into.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.605, 0.068, 18, mobile ? 72 : 96), mats.plinth);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.074, 16, mobile ? 64 : 96), mats.plinth);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 1.0;
   collar.castShadow = true;
   collar.receiveShadow = true;
   baseGroup.add(collar);
 
-  // Inner rim finishing lip (kept subtle so the collar reads as one turned piece).
-  const innerRim = new THREE.Mesh(lathe(collarProfile, mobile ? 48 : 64), mats.plinth);
-  innerRim.position.y = 0.0;
+  const innerRim = new THREE.Mesh(lathe(collarProfile, mobile ? 44 : 64), mats.plinth);
   innerRim.receiveShadow = true;
   baseGroup.add(innerRim);
 
   // Two quiet brass bands on the turned wood.
-  for (const [radius, tube, y] of [[0.919, 0.019, 0.512], [0.756, 0.015, 0.737]]) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 96), mats.brass);
+  for (const [radius, tube, y] of [[0.986, 0.019, 0.52], [0.808, 0.015, 0.748]]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, mobile ? 64 : 96), mats.brass);
     band.rotation.x = Math.PI / 2;
     band.position.y = y;
     baseGroup.add(band);
   }
 
-  // Merge the static wood and brass pieces to keep draw calls low.
   mergeStaticMeshes(baseGroup);
   group.add(baseGroup);
 
   /* ---------------- Raised brass nameplate ---------------- */
 
   const plate = new THREE.Group();
-  plate.position.set(0, 0.345, 0.884);
+  plate.position.set(0, 0.345, 0.952);
   plate.rotation.x = -0.1;
   group.add(plate);
 
@@ -139,7 +136,6 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   engraveMesh.renderOrder = 6;
   plate.add(engraveMesh);
 
-  // Merge rivets and leave the plate, lettering plane and name texture intact.
   mergeStaticMeshes(plate, { skip: (object) => object === engraveMesh });
 
   let engravedName = null;
@@ -169,7 +165,6 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
     const cx = w / 2;
     const cy = h / 2 + 3;
 
-    // Deep recessed shadow and dark edge make the lettering stand off the plate.
     ctx.save();
     ctx.shadowColor = 'rgba(20, 9, 3, 0.92)';
     ctx.shadowBlur = 5;
@@ -184,7 +179,6 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
     ctx.lineWidth = 3.2;
     ctx.strokeText(name, cx, cy);
 
-    // Warm polished-brass face with a bright top edge.
     const grad = ctx.createLinearGradient(0, h * 0.25, 0, h * 0.8);
     grad.addColorStop(0, '#fff7df');
     grad.addColorStop(0.36, '#f6dc9f');
@@ -200,101 +194,182 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
     engraveTexture.needsUpdate = true;
   }
 
-  /* ---------------- Crystal-clear glass (additive fresnel + reflection) ---------------- */
+  /* ---------------- Crystal-clear glass ---------------- */
 
-  // No transmission pass: a dark additive physical shell adds only crisp
-  // reflections and highlights, leaving the miniature inside untouched.
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x000000,
-    metalness: 0,
-    roughness: 0.02,
-    transparent: true,
-    opacity: 0.62,
-    blending: THREE.AdditiveBlending,
-    clearcoat: 1,
-    clearcoatRoughness: 0.02,
-    envMapIntensity: 1.35,
-    ior: 1.48,
-    specularIntensity: 1,
-    specularColor: 0xffffff,
-    depthWrite: false
-  });
-  const glassGeo = new THREE.SphereGeometry(GLOBE_RADIUS, mobile ? 56 : 84, mobile ? 38 : 56);
-  const glass = new THREE.Mesh(glassGeo, glassMat);
-  glass.position.copy(LOCAL_CENTER);
-  glass.renderOrder = 10;
-  glass.castShadow = false;
-  glass.receiveShadow = false;
-  group.add(glass);
+  const glassGeo = new THREE.SphereGeometry(
+    GLOBE_RADIUS,
+    mobile ? 44 : 80,
+    mobile ? 30 : 52
+  );
+  let glassMat;
+  let setGlassWake;
+  let glass;
 
-  // Thin additive Fresnel shell: crisp rim and two small window glints only.
-  const rimMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uCool: { value: new THREE.Color(0xc6ddff) },
-      uWarm: { value: new THREE.Color(0xfff0dc) },
-      uIntensity: { value: 1.0 }
-    },
-    vertexShader: /* glsl */`
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */`
-      precision highp float;
-      uniform vec3 uCool;
-      uniform vec3 uWarm;
-      uniform float uIntensity;
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
-      void main() {
-        vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float ndv = clamp(dot(N, V), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 4.0);
+  if (mobile) {
+    // Phone tier: one additive shell with a tiny procedural reflection.
+    // No environment sampling, no clearcoat, no second rim sphere.
+    glassMat = new THREE.ShaderMaterial({
+      name: 'PhoneGlassShader',
+      uniforms: {
+        uCool: { value: new THREE.Color(0xc6ddff) },
+        uWarm: { value: new THREE.Color(0xfff0dc) },
+        uIntensity: { value: 1.0 }
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        uniform vec3 uCool;
+        uniform vec3 uWarm;
+        uniform float uIntensity;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
 
-        // Key glint upper-left, cool window reflection upper-right.
-        vec3 L1 = normalize(vec3(-0.48, 0.68, 0.68));
-        vec3 H1 = normalize(L1 + V);
-        float spec1 = pow(max(dot(N, H1), 0.0), 560.0);
-        float halo1 = pow(max(dot(N, H1), 0.0), 70.0) * 0.018;
+        float blob(vec3 r, vec3 d, float tight) {
+          return pow(max(dot(r, normalize(d)), 0.0), tight);
+        }
 
-        vec3 L2 = normalize(vec3(0.76, 0.24, 0.5));
-        vec3 H2 = normalize(L2 + V);
-        float spec2 = pow(max(dot(N, H2), 0.0), 360.0) * 0.22;
+        void main() {
+          vec3 N = normalize(vWorldNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(dot(N, V), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndv, 3.4);
+          vec3 R = reflect(-V, N);
 
-        float topRim = smoothstep(-0.1, 0.9, N.y) * fresnel * 0.35;
-        vec3 col = mix(uCool, uWarm, 0.22) * (fresnel * 0.23 + topRim * 0.34);
-        col += vec3(0.92, 0.96, 1.0) * spec1 * 0.58;
-        col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
-        gl_FragColor = vec4(col * uIntensity, 1.0);
-      }
-    `,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    depthTest: true,
-    toneMapped: false
-  });
-  const glassRim = new THREE.Mesh(glassGeo, rimMat);
-  glassRim.position.copy(LOCAL_CENTER);
-  glassRim.scale.setScalar(1.004);
-  glassRim.renderOrder = 12;
-  group.add(glassRim);
+          // Low-resolution studio reflection faked with soft directional lobes.
+          vec3 refl = vec3(0.0);
+          refl += uWarm * blob(R, vec3(-0.48, 0.56, 0.52), 2.8) * 0.17;
+          refl += uCool * blob(R, vec3(0.58, 0.36, -0.22), 3.4) * 0.17;
+          refl += vec3(1.0, 0.48, 0.18) * blob(R, vec3(-0.62, 0.08, -0.18), 5.0) * 0.06;
+          refl += uWarm * blob(R, vec3(0.02, 0.90, 0.16), 4.0) * 0.06;
+
+          // Two small crisp window glints.
+          float spec1 = pow(max(dot(N, normalize(normalize(vec3(-0.48, 0.68, 0.68)) + V)), 0.0), 560.0);
+          float halo1 = pow(max(dot(N, normalize(normalize(vec3(-0.48, 0.68, 0.68)) + V)), 0.0), 70.0) * 0.016;
+          float spec2 = pow(max(dot(N, normalize(normalize(vec3(0.76, 0.24, 0.5)) + V)), 0.0), 360.0) * 0.2;
+
+          float topRim = smoothstep(-0.1, 0.9, N.y) * fresnel * 0.34;
+          vec3 col = mix(uCool, uWarm, 0.22) * (fresnel * 0.23 + topRim * 0.32);
+          col += refl * (0.55 + 0.45 * fresnel);
+          col += vec3(0.92, 0.96, 1.0) * spec1 * 0.55;
+          col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
+          gl_FragColor = vec4(col * uIntensity, 1.0);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: false
+    });
+    glass = new THREE.Mesh(glassGeo, glassMat);
+    glass.position.copy(LOCAL_CENTER);
+    glass.renderOrder = 10;
+    glass.castShadow = false;
+    glass.receiveShadow = false;
+    group.add(glass);
+    setGlassWake = (wake) => { glassMat.uniforms.uIntensity.value = 1.0 + 0.08 * wake; };
+  } else {
+    // Desktop: dark additive physical shell for real reflections, plus a thin
+    // Fresnel rim with two small window glints.
+    glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x000000,
+      metalness: 0,
+      roughness: 0.02,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      clearcoat: 1,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.35,
+      ior: 1.48,
+      specularIntensity: 1,
+      specularColor: 0xffffff,
+      depthWrite: false
+    });
+    glass = new THREE.Mesh(glassGeo, glassMat);
+    glass.position.copy(LOCAL_CENTER);
+    glass.renderOrder = 10;
+    glass.castShadow = false;
+    glass.receiveShadow = false;
+    group.add(glass);
+
+    const rimMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uCool: { value: new THREE.Color(0xc6ddff) },
+        uWarm: { value: new THREE.Color(0xfff0dc) },
+        uIntensity: { value: 1.0 }
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        uniform vec3 uCool;
+        uniform vec3 uWarm;
+        uniform float uIntensity;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec3 N = normalize(vWorldNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(dot(N, V), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndv, 4.0);
+
+          vec3 L1 = normalize(vec3(-0.48, 0.68, 0.68));
+          vec3 H1 = normalize(L1 + V);
+          float spec1 = pow(max(dot(N, H1), 0.0), 560.0);
+          float halo1 = pow(max(dot(N, H1), 0.0), 70.0) * 0.018;
+
+          vec3 L2 = normalize(vec3(0.76, 0.24, 0.5));
+          vec3 H2 = normalize(L2 + V);
+          float spec2 = pow(max(dot(N, H2), 0.0), 360.0) * 0.22;
+
+          float topRim = smoothstep(-0.1, 0.9, N.y) * fresnel * 0.35;
+          vec3 col = mix(uCool, uWarm, 0.22) * (fresnel * 0.23 + topRim * 0.34);
+          col += vec3(0.92, 0.96, 1.0) * spec1 * 0.58;
+          col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
+          gl_FragColor = vec4(col * uIntensity, 1.0);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: false
+    });
+    const glassRim = new THREE.Mesh(glassGeo, rimMat);
+    glassRim.position.copy(LOCAL_CENTER);
+    glassRim.scale.setScalar(1.004);
+    glassRim.renderOrder = 12;
+    group.add(glassRim);
+    setGlassWake = (wake) => { glassMat.envMapIntensity = 1.3 + 0.25 * wake; };
+  }
 
   /* ---------------- Varied, light snow ---------------- */
 
   const snow = createSnow({
-    count: mobile ? 320 : 480,
-    radius: 0.975,
+    count: mobile ? 140 : 420,
+    radius: GLOBE_RADIUS * 0.955,
     texture: mats.textures.snow,
     pixelScale: 1900,
-    maxPoint: mobile ? 15 : 19,
-    size: mobile ? 0.92 : 1.0
+    maxPoint: mobile ? 12 : 18,
+    size: mobile ? 0.95 : 1.0
   });
   snow.points.position.copy(LOCAL_CENTER);
   group.add(snow.points);
@@ -302,7 +377,7 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   /* ---------------- Grounding shadow and a quiet warm pool ---------------- */
 
   const shadowPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.3, 2.75),
+    new THREE.PlaneGeometry(3.7, 3.1),
     new THREE.MeshBasicMaterial({
       map: mats.textures.contactShadow,
       transparent: true,
@@ -318,7 +393,7 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   group.add(shadowPlane);
 
   const lightPool = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.8, 3.4),
+    new THREE.PlaneGeometry(4.1, 3.7),
     new THREE.MeshBasicMaterial({
       map: mats.textures.glow,
       transparent: true,
@@ -334,7 +409,7 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   lightPool.renderOrder = 3;
   group.add(lightPool);
 
-  /* ---------------- Scene slot ---------------- */
+  /* ---------------- Scene slot (lazy loaded) ---------------- */
 
   const sceneRoot = new THREE.Group();
   sceneRoot.position.copy(LOCAL_CENTER);
@@ -344,40 +419,59 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   let sceneHandle = null;
   let sceneName = null;
   let reveal = 0;
+  let pendingReveal = 0;
+  let loadToken = 0;
 
   function clearScene() {
+    loadToken++;
     if (sceneHandle) {
       clearGroup(sceneRoot);
       sceneHandle = null;
       sceneName = null;
       reveal = 0;
       sceneRoot.visible = false;
+      sceneRoot.scale.setScalar(1);
+      sceneRoot.rotation.set(0, 0, 0);
+      sceneRoot.position.copy(LOCAL_CENTER);
     }
   }
 
-  function prepareScene(name) {
-    clearScene();
-    const module = scenes[name];
-    if (!module) return;
-    sceneHandle = module.create({ mats });
-    sceneRoot.add(sceneHandle.group);
-    sceneName = name;
-    reveal = 0;
-    sceneRoot.visible = false;
-  }
-
-  function setSceneReveal(p) {
+  function applyReveal() {
     if (!sceneHandle) return;
-    reveal = clamp(p);
+    reveal = clamp(pendingReveal);
     if (reveal <= 0.001) {
       sceneRoot.visible = false;
       return;
     }
     sceneRoot.visible = true;
     const s = 0.14 + 0.86 * easeOutBack(reveal, 0.85);
-    sceneHandle.group.scale.setScalar(Math.max(0.02, s) * 1.16);
-    sceneHandle.group.position.y = (1 - easeOutCubic(reveal)) * -0.07;
-    sceneHandle.group.rotation.y = (1 - easeOutCubic(reveal)) * -0.4;
+    sceneRoot.scale.setScalar(Math.max(0.02, s));
+    sceneRoot.position.set(0, LOCAL_CENTER.y + (1 - easeOutCubic(reveal)) * -0.07, 0);
+    sceneRoot.rotation.y = (1 - easeOutCubic(reveal)) * -0.4;
+  }
+
+  async function prepareScene(name) {
+    clearScene();
+    pendingReveal = 0;
+    const token = loadToken;
+    let module = null;
+    try {
+      module = await loadScene(name);
+    } catch (error) {
+      console.error('Scene module could not load', error);
+      return;
+    }
+    if (!module || token !== loadToken) return;
+    sceneHandle = module.create({ mats, quality, mobile });
+    sceneName = name;
+    sceneRoot.add(sceneHandle.group);
+    applyReveal();
+  }
+
+  function setSceneReveal(p) {
+    pendingReveal = clamp(p);
+    if (!sceneHandle) return;
+    applyReveal();
   }
 
   function setEngraving(name) {
@@ -394,6 +488,7 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
 
   function reset() {
     clearScene();
+    pendingReveal = 0;
     setEngraving(null);
     setEngravingReveal(0);
     snow.setStorm(0);
@@ -402,7 +497,6 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
   }
 
   function setSceneGlow(amount) {
-    // amount 0..1: calm locked state to fully awakened scene.
     lightPool.material.opacity = 0.07 + 0.035 * amount;
   }
 
@@ -433,6 +527,7 @@ export function createSnowglobe({ mats, quality = {}, lights, scenes }) {
     group,
     glass,
     glassMat,
+    setGlassWake,
     plate,
     snow,
     get centerWorld() { return CENTER.clone(); },

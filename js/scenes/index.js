@@ -1,18 +1,21 @@
-import grandad from './grandad.js';
-import grandma from './grandma.js';
-import harry from './harry.js';
-import mum from './mum.js';
-
 /**
  * One module per valid name. Each module exports:
- *   id, label, create() -> { group, update(time, dt) }
- * Grandad is the finished Globe One scene. Grandma, Harry and Mum are
- * placeholders that can be filled in without touching the unlock flow.
+ *   id, label, create({ mats, quality, mobile }) -> { group, update(time, dt) }
+ * Modules are fetched only when that name is unlocked, so the phone never
+ * downloads or builds scenes it is not showing.
  */
-const modules = [grandad, grandma, harry, mum];
+const loaders = {
+  Grandad: () => import('./grandad.js').then((module) => module.default),
+  Grandma: () => import('./grandma.js').then((module) => module.default),
+  Harry: () => import('./harry.js').then((module) => module.default),
+  Mum: () => import('./mum.js').then((module) => module.default)
+};
 
-export const scenes = Object.freeze(
-  Object.fromEntries(modules.map((module) => [module.label, module]))
-);
+export async function loadScene(name) {
+  const load = loaders[name];
+  if (!load) return null;
+  const module = await load();
+  return module || null;
+}
 
-export default scenes;
+export default loaders;

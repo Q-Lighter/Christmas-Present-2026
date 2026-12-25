@@ -67,7 +67,8 @@ class FramingPass extends Pass {
       uCompAspect: { value: CONFIG.baseAspect },
       uExposure: { value: CONFIG.exposure },
       uTime: { value: 0 },
-      uGrain: { value: 0.014 }
+      uGrain: { value: 0.014 },
+      uGrade: { value: 0 }
     };
 
     const material = new THREE.ShaderMaterial({
@@ -90,6 +91,7 @@ class FramingPass extends Pass {
         uniform float uExposure;
         uniform float uTime;
         uniform float uGrain;
+        uniform float uGrade;
 
         // The wide sides come from a separate, wider bake of the same room.
         // It continues the cabin naturally: no mirrored duplicates, no
@@ -106,6 +108,20 @@ class FramingPass extends Pass {
             total += 1.0;
           }
           return col / total;
+        }
+
+        vec3 applyGrade(vec3 c) {
+          c = max(c, vec3(0.0));
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          vec3 shadowTint = vec3(0.88, 0.98, 1.12);
+          vec3 midTint = vec3(1.035, 1.0, 0.955);
+          vec3 highTint = vec3(1.07, 1.0, 0.89);
+          vec3 tint = mix(shadowTint, mix(midTint, highTint, smoothstep(0.32, 1.35, l)), smoothstep(0.012, 0.4, l));
+          c *= tint;
+          float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = mix(vec3(l2), c, 1.16);
+          c = pow(max(c, vec3(0.0)), vec3(1.05));
+          return c * 1.04;
         }
 
         vec3 RRTAndODTFit(vec3 v) {
@@ -175,6 +191,9 @@ class FramingPass extends Pass {
             color = mix(sharp, bg, weight);
           }
 
+          // On phones the colour grade runs here, in the only post pass.
+          if (uGrade > 0.5) color = applyGrade(color);
+
           // Subtle cinematic vignette inside the portrait composition.
           vec2 vuv = clamp(compUv, 0.0, 1.0) - 0.5;
           float vig = 1.0 - smoothstep(0.24, 0.86, length(vuv * vec2(1.02, 0.86)));
@@ -221,14 +240,18 @@ class FramingPass extends Pass {
 /* ---------------- Pipeline ---------------- */
 
 export class Pipeline {
-  constructor(renderer, scene, camera) {
+  constructor(renderer, scene, camera, options = {}) {
+    const mobile = Boolean(options.mobile);
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
+    this.mobile = mobile;
     this.physical = { vw: 1, vh: 1, cw: 1, ch: 1 };
 
+    // HDR target for scene rendering. Phone tier keeps one 8-bit-style final
+    // pass only: no bloom chain, no separate grade pass.
     const target = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: mobile ? THREE.HalfFloatType : THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -243,27 +266,38 @@ export class Pipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(1, 1),
-      CONFIG.bloom.strength,
-      CONFIG.bloom.radius,
-      CONFIG.bloom.threshold
-    );
-    this.composer.addPass(this.bloomPass);
+    this.bloomPass = null;
+    this.gradePass = null;
 
-    this.gradePass = new ShaderPass(GradeShader);
-    this.composer.addPass(this.gradePass);
+    if (!mobile) {
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(1, 1),
+        CONFIG.bloom.strength,
+        CONFIG.bloom.radius,
+        CONFIG.bloom.threshold
+      );
+      this.composer.addPass(this.bloomPass);
+
+      this.gradePass = new ShaderPass(GradeShader);
+      this.composer.addPass(this.gradePass);
+    }
 
     this.framingPass = new FramingPass();
+    // Phones fold the gentle colour grade into the single final pass.
+    this.framingPass.uniforms.uGrade.value = mobile ? 1 : 0;
     this.composer.addPass(this.framingPass);
   }
 
   get bloomEnabled() {
-    return this.bloomPass.enabled;
+    return this.bloomPass ? this.bloomPass.enabled : false;
+  }
+
+  get postPasses() {
+    return this.mobile ? 1 : 3;
   }
 
   setBloomEnabled(enabled) {
-    this.bloomPass.enabled = Boolean(enabled);
+    if (this.bloomPass) this.bloomPass.enabled = Boolean(enabled);
   }
 
   setWideBackdrop(texture, span = 6.4) {
@@ -284,10 +318,12 @@ export class Pipeline {
     this.composer.setSize(cw, ch);
 
     // Keep the bloom mip chain at half the composition resolution.
-    this.bloomPass.setSize(
-      Math.max(2, Math.round(cw * 0.5)),
-      Math.max(2, Math.round(ch * 0.5))
-    );
+    if (this.bloomPass) {
+      this.bloomPass.setSize(
+        Math.max(2, Math.round(cw * 0.5)),
+        Math.max(2, Math.round(ch * 0.5))
+      );
+    }
 
     this.framingPass.setLayout({ vw, vh, cw, ch });
     this.physical = { vw, vh, cw, ch };

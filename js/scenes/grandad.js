@@ -1,169 +1,254 @@
 import * as THREE from 'three';
-import { snowPillowGeometry } from '../utils/geometry.js';
 import { TAU, mulberry32 } from '../utils/math.js';
-import { addMound, createMiniPine, glowMat, rbox, snowMat, std } from './common.js';
 import { mergeStaticMeshes } from '../utils/merge.js';
+import {
+  rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
+  createBoughTexture, createReedTexture, createTwigTexture,
+  createKnitSet, createPaintedWoodSet, createIceTexture,
+  createSnowBasin, createDetailedPine, createReedCluster, createFrostShrub, resetMaterialCache
+} from './kit.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-function limb(a, b, radius, material, radialSegments = 8, radiusB = radius) {
-  const direction = new THREE.Vector3().subVectors(b, a);
-  const length = direction.length();
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radiusB, radius, length, radialSegments, 1, false),
-    material
-  );
-  mesh.position.copy(a).addScaledVector(direction, 0.5);
-  mesh.quaternion.setFromUnitVectors(UP, direction.normalize());
-  return mesh;
+function boughMaterial(texture) {
+  return new THREE.MeshStandardMaterial({
+    map: texture,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    roughness: 0.86,
+    metalness: 0,
+    envMapIntensity: 0.35,
+    color: 0xffffff
+  });
 }
 
-function makeIceTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+function makeFishTexture(mobile) {
+  const W = mobile ? 96 : 144;
+  const H = mobile ? 64 : 96;
+  const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
-  const rnd = mulberry32(7319);
-  const cx = size / 2;
-  const cy = size / 2;
-
-  const base = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.52);
-  base.addColorStop(0, '#a6d6ee');
-  base.addColorStop(0.4, '#6fb0d6');
-  base.addColorStop(0.76, '#4a89b5');
-  base.addColorStop(0.93, '#5c99c4');
-  base.addColorStop(1, '#c6e4f2');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
-
-  // Faint skate marks.
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 7; i++) {
-    const r = size * (0.1 + rnd() * 0.22);
-    const a0 = rnd() * TAU;
-    const a1 = a0 + 0.7 + rnd() * 1.1;
-    ctx.strokeStyle = `rgba(28, 78, 118, ${0.24 + rnd() * 0.16})`;
-    ctx.lineWidth = 1.2 + rnd();
-    ctx.beginPath();
-    ctx.arc(cx + (rnd() - 0.5) * 50, cy + (rnd() - 0.5) * 40, r, a0, a1);
-    ctx.stroke();
-  }
-
-  // Fine frost cracks.
-  for (let i = 0; i < 9; i++) {
-    let x = cx + (rnd() - 0.5) * 110;
-    let y = cy + (rnd() - 0.5) * 90;
-    let angle = rnd() * TAU;
-    ctx.strokeStyle = `rgba(224, 244, 255, ${0.42 + rnd() * 0.34})`;
-    ctx.lineWidth = 0.9 + rnd() * 0.8;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 5; s++) {
-      angle += (rnd() - 0.5) * 0.85;
-      x += Math.cos(angle) * (9 + rnd() * 15);
-      y += Math.sin(angle) * (9 + rnd() * 15);
-      ctx.lineTo(x, y);
+  // Back (top) to belly (bottom).
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#5f5a28');
+  g.addColorStop(0.26, '#b9762b');
+  g.addColorStop(0.55, '#e59a45');
+  g.addColorStop(0.8, '#f4d29b');
+  g.addColorStop(1, '#fbf0d8');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // Scales.
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 14; col++) {
+      const x = col * (W / 13) + (row % 2 ? W / 26 : 0);
+      const y = row * (H / 9);
+      ctx.strokeStyle = `rgba(70, 36, 12, ${0.16 + ((row + col) % 3) * 0.05})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, H * 0.065, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
     }
-    ctx.stroke();
   }
-
-  // Snowy white edge.
-  const edge = ctx.createRadialGradient(cx, cy, size * 0.33, cx, cy, size * 0.52);
-  edge.addColorStop(0, 'rgba(240, 249, 255, 0)');
-  edge.addColorStop(0.65, 'rgba(222, 242, 255, 0.24)');
-  edge.addColorStop(1, 'rgba(230, 246, 255, 0.9)');
-  ctx.fillStyle = edge;
-  ctx.fillRect(0, 0, size, size);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
+  // Dark speckles on the back and a pink side stripe.
+  const rnd = mulberry32(3301);
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = `rgba(52, 30, 10, ${0.2 + rnd() * 0.25})`;
+    ctx.beginPath();
+    ctx.ellipse(rnd() * W, rnd() * H * 0.34, 1.4 + rnd() * 2, 1 + rnd(), 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(225, 96, 74, 0.34)';
+  ctx.fillRect(0, H * 0.48, W, H * 0.10);
+  return canvasTexture(canvas, { srgb: true, wrap: THREE.RepeatWrapping, anisotropy: 4 });
 }
 
 /**
  * Globe One — Grandad.
- * A frozen fishery lake inside the snowglobe: a snug wooden ice-fishing
- * hole, a bundled fisherman teasing his rod, and a fish that leaps and
- * splashes back down through the ice.
+ * A frozen fishery lake in a globe that is filled edge to edge with snow:
+ * a detailed fisherman on a wooden stool, layered snow-laden pines, alpha
+ * reeds and frosty shrubs, a cracked ice lake with a clear flow-map hole,
+ * and a scaled fish that leaps and splashes back through it.
  */
 export default {
   id: 'grandad',
   label: 'Grandad',
   placeholder: false,
 
-  create({ mats } = {}) {
+  create({ mats, mobile = false } = {}) {
+    resetMaterialCache();
     const group = new THREE.Group();
     const glowTexture = mats?.textures?.glow || null;
+    const rnd = mulberry32(7319);
 
-    const FLOOR = -0.42;
-    const ICE = -0.412;
-    const HOLE_X = -0.055;
-    const HOLE_Z = 0.185;
-    const HOLE_Y = ICE + 0.007;
+    const TOP = -0.5;
+    const ICE_Y = -0.459;
+    const LAKE = { x: 0.1, z: -0.02, rx: 0.53, rz: 0.4 };
+    const HOLE = { x: -0.07, z: 0.235, r: 0.128 };
 
-    /* ---------------- Snowy ground and frozen lake ---------------- */
+    /* ---------------- Materials and procedural textures ---------------- */
 
-    const snow = snowMat();
-    addMound(group, snow, { w: 0.93, h: 0.28, d: 0.83, y: -0.56 });
-
-    const iceTexture = makeIceTexture();
-    const iceMaterial = new THREE.MeshPhysicalMaterial({
-      map: iceTexture,
-      color: 0x8dc1e4,
-      roughness: 0.18,
-      metalness: 0,
-      emissive: new THREE.Color(0x0b2a44),
-      emissiveIntensity: 0.42,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.16,
-      envMapIntensity: 0.75
+    const boughA = boughMaterial(createBoughTexture(mobile, 0));
+    const boughB = boughMaterial(createBoughTexture(mobile, 1));
+    const barkMat = std(0x4a3122, {
+      roughness: 0.96,
+      bumpMap: createKnitSet('#4a3122', '#2f1f15', mobile).bumpMap,
+      bumpScale: 0.02,
+      envMapIntensity: 0.3
     });
-    const lake = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), iceMaterial);
+    barkMat.bumpMap.repeat.set(2, 5);
+    const coreMat = std(0x153326, { roughness: 0.95, envMapIntensity: 0.3 });
+    const snowGroundMat = snowMat({ vertexColors: true, bumpMap: createKnitSet('#f1f5ff', '#d5e2f4', mobile).bumpMap, bumpScale: 0.016, roughness: 0.88 });
+    snowGroundMat.bumpMap.repeat.set(6, 6);
+    const snowPlainMat = snowMat({ roughness: 0.84 });
+    const darkWood = std(0x3a2417, { roughness: 0.86 });
+    const iceRimMat = std(0xe8f3fb, { roughness: 0.26, envMapIntensity: 0.7 });
+
+    /* ---------------- Snow basin filling the bottom of the globe ---------------- */
+
+    const footprints = [
+      { x: -0.46, z: 0.02, r: 0.24, s: 0.55 },   // stool and fisherman
+      { x: 0.45, z: -0.2, r: 0.26, s: 0.42 },   // shanty
+      { x: 0.21, z: 0.1, r: 0.07, s: 0.34 },    // lantern
+      { x: -0.5, z: -0.27, r: 0.22, s: 0.38 },  // pines
+      { x: 0.48, z: -0.31, r: 0.23, s: 0.38 },
+      { x: -0.22, z: -0.42, r: 0.18, s: 0.34 },
+      { x: 0.24, z: -0.5, r: 0.16, s: 0.32 },
+      { x: -0.62, z: -0.02, r: 0.18, s: 0.34 },
+      { x: 0.58, z: 0.09, r: 0.16, s: 0.32 },
+      { x: -0.37, z: 0.44, r: 0.1, s: 0.26 },   // shrubs
+      { x: 0.35, z: 0.43, r: 0.1, s: 0.26 },
+      { x: 0.02, z: 0.49, r: 0.08, s: 0.24 }
+    ];
+    // Contact shadow ring along the lake shore.
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU;
+      footprints.push({ x: LAKE.x + Math.cos(a) * LAKE.rx * 1.03, z: LAKE.z + Math.sin(a) * LAKE.rz * 1.03, r: 0.055, s: 0.34 });
+    }
+
+    const basin = createSnowBasin({
+      radius: 1.16,
+      topY: TOP,
+      edgeY: -0.87,
+      amp: 0.024,
+      seed: 11,
+      footprints,
+      mobile,
+      material: snowGroundMat
+    });
+    group.add(basin.mesh);
+    const groundAt = basin.heightAt;
+
+    /* ---------------- Cracked ice lake with baked reflection ---------------- */
+
+    const iceTexture = createIceTexture(mobile, 31);
+    const iceMaterial = mobile
+      ? new THREE.MeshStandardMaterial({
+          map: iceTexture,
+          color: 0xb6d8ee,
+          roughness: 0.3,
+          metalness: 0.04,
+          emissive: new THREE.Color(0x0c2c49),
+          emissiveIntensity: 0.4,
+          envMapIntensity: 0.35
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: iceTexture,
+          color: 0xb6d8ee,
+          roughness: 0.2,
+          metalness: 0.04,
+          emissive: new THREE.Color(0x0c2c49),
+          emissiveIntensity: 0.4,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.14,
+          envMapIntensity: 0.65
+        });
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(1, mobile ? 40 : 64), iceMaterial);
     lake.rotation.x = -Math.PI / 2;
-    lake.scale.set(1.11, 0.68, 1);
-    lake.position.set(0.02, ICE, 0.03);
+    lake.scale.set(LAKE.rx, LAKE.rz, 1);
+    lake.position.set(LAKE.x, ICE_Y, LAKE.z);
+    lake.receiveShadow = false;
     group.add(lake);
 
-    // Snow bank around the lake edge hides the join with the soft ground.
-    const bank = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.032, 8, 48), snow);
-    bank.rotation.x = Math.PI / 2;
-    bank.scale.set(1.11, 0.68, 1);
-    bank.position.set(0.02, FLOOR - 0.012, 0.03);
-    group.add(bank);
+    // Thin snow shoreline hugging the ice (part of the snow basin, not a disc).
+    const shoreGeo = new THREE.TorusGeometry(1, 0.016, mobile ? 6 : 8, mobile ? 44 : 64);
+    const shore = new THREE.Mesh(shoreGeo, snowPlainMat);
+    shore.rotation.x = Math.PI / 2;
+    shore.scale.set(LAKE.rx, LAKE.rz, 1);
+    shore.position.set(LAKE.x, ICE_Y - 0.004, LAKE.z);
+    group.add(shore);
 
-    /* ---------------- Round ice-fishing hole ---------------- */
+    /* ---------------- Flow-map style water in the ice hole ---------------- */
 
-    const holeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.008, 0.038, 0.082) });
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.096, 32), holeMat);
-    hole.rotation.x = -Math.PI / 2;
-    hole.position.set(HOLE_X, HOLE_Y + 0.002, HOLE_Z);
-    group.add(hole);
-    // A soft blue inner glow at the water's edge so the round opening reads.
-    const holeWaterRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.07, 0.092, 32),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.06, 0.2, 0.32), transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
+    const waterMat = new THREE.ShaderMaterial({
+      name: 'IceHoleWater',
+      uniforms: {
+        uTime: { value: 0 }
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        varying vec2 vUv;
+        uniform float uTime;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          float ang = atan(p.y, p.x);
+          // Two flowing ripple layers drift in different directions.
+          vec2 f1 = vec2(vUv.x * 8.0 + uTime * 0.42, vUv.y * 10.0 - uTime * 0.31);
+          vec2 f2 = vec2(vUv.x * 13.0 - uTime * 0.27, vUv.y * 7.0 + uTime * 0.36);
+          float flow = sin(f1.x + sin(f1.y * 1.3)) * 0.5 + 0.5;
+          float flow2 = sin(f2.y + cos(f2.x * 1.1)) * 0.5 + 0.5;
+          float rings = 0.5 + 0.5 * sin(r * 15.0 - uTime * 2.1 + sin(ang * 3.0 + uTime * 0.5) * 0.7);
+          vec3 col = mix(vec3(0.005, 0.024, 0.05), vec3(0.02, 0.085, 0.14), flow * 0.5 + flow2 * 0.2);
+          col += vec3(0.19, 0.31, 0.42) * smoothstep(0.74, 0.99, r) * 0.42;
+          col += vec3(0.32, 0.24, 0.13) * (1.0 - smoothstep(0.0, 0.78, r)) * 0.14;
+          col += vec3(0.5, 0.66, 0.8) * smoothstep(0.7, 1.0, rings) * 0.075 * (1.0 - smoothstep(0.4, 1.0, r));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const holeWater = new THREE.Mesh(new THREE.CircleGeometry(HOLE.r, mobile ? 28 : 40), waterMat);
+    holeWater.rotation.x = -Math.PI / 2;
+    holeWater.position.set(HOLE.x, ICE_Y + 0.002, HOLE.z);
+    group.add(holeWater);
+
+    // Clear, thick ice lip around the opening.
+    const holeRim = new THREE.Mesh(
+      new THREE.RingGeometry(HOLE.r * 0.97, HOLE.r * 1.22, mobile ? 30 : 44),
+      std(0xe9f4fc, { roughness: 0.22, envMapIntensity: 0.9 })
     );
-    holeWaterRing.rotation.x = -Math.PI / 2;
-    holeWaterRing.position.set(HOLE_X, HOLE_Y + 0.003, HOLE_Z);
-    group.add(holeWaterRing);
-
-    const holeIceMat = std(0xe6f2fb, { roughness: 0.24, envMapIntensity: 0.95 });
-    const holeRim = new THREE.Mesh(new THREE.TorusGeometry(0.099, 0.013, 8, 34), holeIceMat);
-    holeRim.rotation.x = Math.PI / 2;
-    holeRim.position.set(HOLE_X, HOLE_Y + 0.005, HOLE_Z);
+    holeRim.rotation.x = -Math.PI / 2;
+    holeRim.position.set(HOLE.x, ICE_Y + 0.004, HOLE.z);
     group.add(holeRim);
+    const holeLip = new THREE.Mesh(
+      new THREE.TorusGeometry(HOLE.r * 1.22, 0.014, mobile ? 6 : 8, mobile ? 26 : 40),
+      snowPlainMat
+    );
+    holeLip.rotation.x = Math.PI / 2;
+    holeLip.scale.set(1, 0.82, 1);
+    holeLip.position.set(HOLE.x, ICE_Y + 0.006, HOLE.z);
+    group.add(holeLip);
 
-    // A warm little float bobbing in the hole.
-    const bobberMat = glowMat(2.25, 0.55, 0.18);
-    const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), bobberMat);
-    bobber.position.set(HOLE_X + 0.018, ICE + 0.018, HOLE_Z + 0.016);
+    /* ---------------- Bobber, glow and ripple ---------------- */
+
+    const bobber = new THREE.Group();
+    bobber.position.set(HOLE.x + 0.02, ICE_Y + 0.022, HOLE.z + 0.018);
+    const bobTop = new THREE.Mesh(new THREE.SphereGeometry(0.019, 12, 10), glowMat(2.3, 0.54, 0.18));
+    bobTop.scale.y = 0.85;
+    bobber.add(bobTop);
+    const bobBottom = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 8), snowMat({ color: 0xfff8ee }));
+    bobBottom.position.y = -0.009;
+    bobBottom.scale.y = 0.8;
+    bobber.add(bobBottom);
+    const bobStick = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.036, 6), std(0x2a1a10));
+    bobStick.position.y = 0.024;
+    bobber.add(bobStick);
     group.add(bobber);
-    const bobberCap = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 8, 6), snowMat({ color: 0xfff8ee }));
-    bobberCap.position.set(0, 0.01, 0);
-    bobber.add(bobberCap);
 
     let bobberHalo = null;
     if (glowTexture) {
@@ -171,170 +256,418 @@ export default {
         map: glowTexture, color: 0xffb066, transparent: true, opacity: 0.18,
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      bobberHalo.position.set(bobber.position.x, bobber.position.y, bobber.position.z);
+      bobberHalo.position.copy(bobber.position);
       bobberHalo.scale.set(0.17, 0.17, 1);
       group.add(bobberHalo);
     }
 
-    // Gentle rings around the float.
     const rippleMat = new THREE.MeshBasicMaterial({
       color: 0xdcefff, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide
     });
-    const ripple = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.031, 22), rippleMat);
+    const ripple = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.045, 24), rippleMat);
     ripple.rotation.x = -Math.PI / 2;
-    ripple.position.set(HOLE_X + 0.018, ICE + 0.005, HOLE_Z + 0.016);
+    ripple.position.set(bobber.position.x, ICE_Y + 0.005, bobber.position.z);
     group.add(ripple);
 
-    /* ---------------- Bundled fisherman on a crate ---------------- */
+    /* ---------------- Fisherman on a wooden stool ---------------- */
 
-    const coat = std(0x2f4a3b, { roughness: 0.88, envMapIntensity: 0.5 });
-    const coatDark = std(0x22362b, { roughness: 0.9, envMapIntensity: 0.45 });
-    const trousers = std(0x3a3630, { roughness: 0.92 });
-    const scarfRed = std(0xb7322c, { roughness: 0.82, emissive: 0x3a0c08, emissiveIntensity: 0.32 });
-    const knitCream = std(0xd8c7a4, { roughness: 0.96 });
-    const beanieBurgundy = std(0x6e1f25, { roughness: 0.92, emissive: 0x1e0506, emissiveIntensity: 0.2 });
-    const skin = std(0xd8a17a, { roughness: 0.74 });
-    const leatherBoot = std(0x2b1c13, { roughness: 0.7 });
-    const mitten = std(0x8c3a2e, { roughness: 0.86 });
-    const crateWood = std(0x6b4426, { roughness: 0.72, envMapIntensity: 0.55 });
-    const rodWood = std(0x3a2516, { roughness: 0.52, envMapIntensity: 0.65 });
+    const sx = -0.45;
+    const sz = 0.03;
+    const G = groundAt(sx, sz);
+    const fisher = new THREE.Group();
+    fisher.position.set(sx, G, sz);
+    fisher.rotation.y = -0.5; // forward (+x) aims straight at the hole
+    fisher.scale.setScalar(1.5);
+    group.add(fisher);
 
-    // Wooden fishing crate.
-    const crate = new THREE.Mesh(rbox(0.17, 0.115, 0.16, 0.02, 3), crateWood);
-    crate.position.set(-0.47, FLOOR + 0.058, -0.005);
-    crate.rotation.y = 0.08;
-    group.add(crate);
-    const crateSlat = new THREE.Mesh(rbox(0.175, 0.018, 0.165, 0.006, 2), std(0x3f2817, { roughness: 0.8 }));
-    crateSlat.position.set(-0.47, FLOOR + 0.066, -0.005);
-    crateSlat.rotation.y = 0.08;
-    group.add(crateSlat);
+    const knitBeanie = createKnitSet('#6e1f25', '#a84545', mobile);
+    const knitScarf = createKnitSet('#d7c5a2', '#f2e6cc', mobile);
+    const knitMitt = createKnitSet('#7b2a24', '#ad4a3d', mobile);
+    const coatBump = createKnitSet('#2f4a3b', '#243a2e', mobile).bumpMap;
+    coatBump.repeat.set(4, 4);
 
-    // Torso and padded parka.
-    const torso = new THREE.Mesh(snowPillowGeometry(0.23, 0.3, 0.2, 2), coat);
-    torso.position.set(-0.43, -0.185, 0.012);
-    torso.rotation.z = -0.17;
-    torso.rotation.x = 0.05;
-    group.add(torso);
-    const parkaHem = new THREE.Mesh(snowPillowGeometry(0.24, 0.12, 0.21, 2), coatDark);
-    parkaHem.position.set(-0.452, -0.285, 0.012);
-    parkaHem.rotation.z = -0.08;
-    group.add(parkaHem);
+    const coat = std(0x2f4a3b, { roughness: 0.9, bumpMap: coatBump, bumpScale: 0.02, envMapIntensity: 0.45 });
+    const coatDark = std(0x22362b, { roughness: 0.92, envMapIntensity: 0.4 });
+    const trousers = std(0x39352e, { roughness: 0.94 });
+    const leatherBoot = std(0x2a1a11, { roughness: 0.62, envMapIntensity: 0.7 });
+    const soleMat = std(0x140d09, { roughness: 0.86 });
+    const furCream = std(0xdccbaa, { roughness: 0.97 });
+    const scarfRed = std(0xb7322c, { roughness: 0.85, bumpMap: knitScarf.bumpMap, bumpScale: 0.022, emissive: 0x3a0c08, emissiveIntensity: 0.3 });
+    const beanieMat = std(0x84262c, { roughness: 0.93, map: knitBeanie.map, bumpMap: knitBeanie.bumpMap, bumpScale: 0.03, emissive: 0x260708, emissiveIntensity: 0.22 });
+    const creamKnit = std(0xd8c7a4, { roughness: 0.96, map: knitScarf.map, bumpMap: knitScarf.bumpMap, bumpScale: 0.028 });
+    const mittMat = std(0x8c3a2e, { roughness: 0.92, map: knitMitt.map, bumpMap: knitMitt.bumpMap, bumpScale: 0.026 });
+    const skinMat = std(0xdaa27b, { roughness: 0.72 });
+    const noseMat = std(0xd68c6f, { roughness: 0.7 });
+    const cheekMat = std(0xd98877, { roughness: 0.8 });
+    const beardMat = std(0xe4e2dc, { roughness: 0.95 });
+    const eyeWhiteMat = std(0xf6f3ea, { roughness: 0.35 });
+    const eyeDarkMat = std(0x1b130d, { roughness: 0.3 });
+    const brassMat = std(0xc99b55, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.2 });
+    const stoolWood = createPaintedWoodSet({ w: 96, h: 96, base: '#7a4d2a', dark: '#3d2414', planks: 4, horizontal: false, seed: 4 });
+    const stoolMat = std(0xffffff, { map: stoolWood.map, roughness: 0.8, envMapIntensity: 0.45 });
+    const rodWood = std(0x4a2c17, { roughness: 0.5, envMapIntensity: 0.65 });
+    const corkMat = std(0x9a6f42, { roughness: 0.88 });
 
-    // Head, nose, beanie and pompom.
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.063, 18, 14), skin);
-    head.position.set(-0.39, -0.036, 0.045);
-    group.add(head);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), skin);
-    nose.position.set(-0.334, -0.036, 0.062);
-    group.add(nose);
-    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.071, 18, 12), beanieBurgundy);
-    beanie.scale.set(1.03, 0.8, 1.03);
-    beanie.position.set(-0.39, -0.012, 0.045);
-    group.add(beanie);
-    const beanieBrim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.017, 8, 26), knitCream);
-    beanieBrim.rotation.x = Math.PI / 2;
-    beanieBrim.position.set(-0.39, -0.041, 0.045);
-    group.add(beanieBrim);
-    const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), knitCream);
-    pompom.position.set(-0.39, 0.046, 0.045);
-    group.add(pompom);
+    // Stool: round seat, three splayed legs, ring brace.
+    const stool = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.082, 0.026, 20), stoolMat);
+    seat.position.set(0, 0.114, 0);
+    seat.castShadow = true;
+    stool.add(seat);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU + 0.4;
+      const top = new THREE.Vector3(Math.cos(a) * 0.05, 0.104, Math.sin(a) * 0.05);
+      const foot = new THREE.Vector3(Math.cos(a) * 0.082, 0.004, Math.sin(a) * 0.082);
+      stool.add(limb(top, foot, 0.011, stoolMat, 7, 0.009));
+    }
+    stool.add(new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.007, 6, 20), darkWood).rotateX(Math.PI / 2));
+    fisher.add(stool);
 
-    // Red scarf with a short tail.
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.022, 8, 26), scarfRed);
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.set(-0.4, -0.094, 0.042);
-    group.add(scarf);
-    const scarfTail = new THREE.Mesh(rbox(0.046, 0.13, 0.026, 0.012, 2), scarfRed);
-    scarfTail.position.set(-0.438, -0.155, 0.112);
-    scarfTail.rotation.set(-0.15, 0.2, 0.18);
-    group.add(scarfTail);
+    // Seated legs: thighs, knees, trouser cuffs and detailed boots.
+    for (const side of [-1, 1]) {
+      const z = side * 0.036;
+      const hip = new THREE.Vector3(0.012, 0.148, z);
+      const knee = new THREE.Vector3(0.132, 0.155, z * 1.18);
+      const ankle = new THREE.Vector3(0.165, 0.034, z * 1.16);
+      fisher.add(limb(hip, knee, 0.041, trousers, 9, 0.037));
+      fisher.add(limb(knee, ankle, 0.034, trousers, 9, 0.029));
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), trousers);
+      kneeCap.position.copy(knee);
+      kneeCap.scale.set(0.9, 0.9, 0.9);
+      fisher.add(kneeCap);
+      // Trouser cuff.
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.039, 0.036, 10), coatDark);
+      cuff.rotation.z = Math.PI / 2;
+      cuff.position.set(0.157, 0.046, z * 1.16);
+      fisher.add(cuff);
+      // Boot: upper, toe box, rounded toe cap, sole and tread, lace bars.
+      const boot = new THREE.Group();
+      boot.position.set(0.175, 0.035, side * 0.044);
+      const upper = new THREE.Mesh(rbox(0.07, 0.078, 0.066, 0.02, 3), leatherBoot);
+      upper.position.set(-0.01, 0.002, 0);
+      boot.add(upper);
+      const foot = new THREE.Mesh(rbox(0.105, 0.052, 0.068, 0.02, 3), leatherBoot);
+      foot.position.set(0.038, -0.018, 0);
+      boot.add(foot);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.033, 10, 8), leatherBoot);
+      toe.scale.set(1.0, 0.72, 1.0);
+      toe.position.set(0.083, -0.017, 0);
+      boot.add(toe);
+      const sole = new THREE.Mesh(rbox(0.155, 0.018, 0.074, 0.007, 2), soleMat);
+      sole.position.set(0.03, -0.047, 0);
+      boot.add(sole);
+      const heel = new THREE.Mesh(rbox(0.05, 0.016, 0.072, 0.005, 1), soleMat);
+      heel.position.set(-0.022, -0.06, 0);
+      boot.add(heel);
+      for (let l = 0; l < 3; l++) {
+        const lace = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 0.045, 5), std(0xd9c7a2, { roughness: 0.8 }));
+        lace.rotation.x = Math.PI / 2;
+        lace.rotation.z = (l % 2 ? 1 : -1) * 0.4;
+        lace.position.set(0.002 + l * 0.02, 0.02, 0);
+        boot.add(lace);
+      }
+      fisher.add(boot);
+    }
 
-    // Arms holding the rod; mittens sit around the rod grip.
-    const shoulderL = new THREE.Vector3(-0.425, -0.148, 0.095);
-    const elbowL = new THREE.Vector3(-0.34, -0.205, 0.14);
-    const handL = new THREE.Vector3(-0.253, -0.225, 0.142);
-    group.add(limb(shoulderL, elbowL, 0.037, coat));
-    group.add(limb(elbowL, handL, 0.032, coat));
-    const shoulderR = new THREE.Vector3(-0.425, -0.15, -0.018);
-    const handR = new THREE.Vector3(-0.263, -0.235, 0.108);
-    group.add(limb(shoulderR, handR, 0.036, coatDark));
-    const mittL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), mitten);
-    mittL.position.copy(handL);
-    group.add(mittL);
-    const mittR = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), mitten);
-    mittR.position.copy(handR);
-    group.add(mittR);
+    // Parka torso: padded body, flared hem, belt, buttons, pockets and fold ridges.
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(1, mobile ? 12 : 18, mobile ? 9 : 14), coat);
+    torso.scale.set(0.118, 0.155, 0.138);
+    torso.position.set(0.025, 0.285, 0);
+    torso.rotation.z = -0.14;
+    torso.castShadow = false;
+    fisher.add(torso);
 
-    // Seated legs and boots pointing toward the hole.
-    const hipA = new THREE.Vector3(-0.445, -0.288, 0.075);
-    const kneeA = new THREE.Vector3(-0.335, -0.345, 0.105);
-    const footA = new THREE.Vector3(-0.248, -0.392, 0.142);
-    const hipB = new THREE.Vector3(-0.445, -0.288, 0.0);
-    const kneeB = new THREE.Vector3(-0.36, -0.345, 0.0);
-    const footB = new THREE.Vector3(-0.275, -0.392, 0.03);
-    group.add(limb(hipA, kneeA, 0.043, trousers));
-    group.add(limb(kneeA, footA, 0.037, trousers));
-    group.add(limb(hipB, kneeB, 0.043, trousers));
-    group.add(limb(kneeB, footB, 0.037, trousers));
-    const bootA = new THREE.Mesh(rbox(0.092, 0.056, 0.068, 0.02, 2), leatherBoot);
-    bootA.position.set(-0.238, -0.39, 0.146);
-    bootA.rotation.y = -0.1;
-    group.add(bootA);
-    const bootB = new THREE.Mesh(rbox(0.088, 0.054, 0.064, 0.02, 2), leatherBoot);
-    bootB.position.set(-0.266, -0.39, 0.026);
-    group.add(bootB);
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.145, 0.115, mobile ? 12 : 18, 2, true), coatDark);
+    hem.scale.z = 1.12;
+    hem.position.set(0.005, 0.175, 0);
+    hem.rotation.z = -0.05;
+    hem.castShadow = false;
+    fisher.add(hem);
 
-    // Fishing rod, reel and line.
+    // Coat folds: soft ridges on the back, sides and front placket.
+    for (let i = 0; i < 7; i++) {
+      const a = -0.9 + i * 0.3;
+      const fold = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.115 + (i % 2) * 0.03, 2, 5), coatDark);
+      fold.position.set(0.005 + Math.cos(a) * 0.135, 0.175 + (i % 2) * 0.012, Math.sin(a) * 0.152);
+      fold.rotation.z = 0.08 * Math.sin(a * 2);
+      fold.rotation.x = Math.cos(a) * 0.18;
+      fisher.add(fold);
+    }
+    // Diagonal shoulder fold and a soft chest seam.
+    const chestFold = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.13, 2, 5), coatDark);
+    chestFold.position.set(0.138, 0.275, 0.06);
+    chestFold.rotation.set(0.25, 0.25, -0.52);
+    fisher.add(chestFold);
+    const backFold = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.14, 2, 5), coatDark);
+    backFold.position.set(-0.095, 0.29, 0.03);
+    backFold.rotation.set(0.2, -0.2, 0.42);
+    fisher.add(backFold);
+
+    // Belt with brass buckle.
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.136, 0.03, mobile ? 14 : 20, 1, true), std(0x2a1b12, { roughness: 0.7 }));
+    belt.scale.z = 1.12;
+    belt.position.set(0.008, 0.212, 0);
+    belt.rotation.z = -0.08;
+    fisher.add(belt);
+    const buckle = new THREE.Mesh(rbox(0.02, 0.032, 0.042, 0.006, 2), brassMat);
+    buckle.position.set(0.139, 0.212, 0.006);
+    buckle.rotation.z = -0.08;
+    fisher.add(buckle);
+
+    // Button placket and pockets.
+    for (let i = 0; i < 4; i++) {
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 6), brassMat);
+      button.scale.z = 0.45;
+      button.position.set(0.127 - i * 0.006, 0.245 + i * 0.04, 0.045 - i * 0.004);
+      fisher.add(button);
+    }
+    for (const z of [-0.075, 0.075]) {
+      const pocket = new THREE.Mesh(rbox(0.06, 0.05, 0.018, 0.008, 2), coatDark);
+      pocket.position.set(0.09, 0.2, z);
+      pocket.rotation.y = z < 0 ? -0.55 : 0.55;
+      fisher.add(pocket);
+      const flap = new THREE.Mesh(rbox(0.064, 0.018, 0.02, 0.006, 2), coat);
+      flap.position.set(0.097, 0.225, z);
+      flap.rotation.y = z < 0 ? -0.55 : 0.55;
+      fisher.add(flap);
+    }
+
+    // Fur collar around the neck.
+    const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.026, 8, mobile ? 16 : 24), furCream);
+    collarRing.rotation.x = Math.PI / 2;
+    collarRing.rotation.y = -0.1;
+    collarRing.scale.set(1.12, 0.96, 0.95);
+    collarRing.position.set(0.035, 0.408, 0);
+    fisher.add(collarRing);
+
+    // Arms: near arm grips the rod, far arm steadies the reel.
+    const shoulderN = new THREE.Vector3(0.02, 0.385, 0.105);
+    const elbowN = new THREE.Vector3(0.125, 0.3, 0.135);
+    const handN = new THREE.Vector3(0.228, 0.335, 0.096);
+    const shoulderF = new THREE.Vector3(0.02, 0.385, -0.098);
+    const elbowF = new THREE.Vector3(0.115, 0.29, -0.115);
+    const handF = new THREE.Vector3(0.2, 0.292, -0.02);
+
+    for (const [sh, el, ha, zSide] of [[shoulderN, elbowN, handN, 1], [shoulderF, elbowF, handF, -1]]) {
+      fisher.add(limb(sh, el, 0.047, coat, 9, 0.042));
+      fisher.add(limb(el, ha, 0.04, coatDark, 9, 0.034));
+      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), coat);
+      shoulderCap.position.copy(sh);
+      fisher.add(shoulderCap);
+      const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.041, 10, 8), coatDark);
+      elbowCap.position.copy(el);
+      fisher.add(elbowCap);
+      // Sleeve wrinkle rings and fur cuff.
+      for (const t of [0.34, 0.56]) {
+        const p = new THREE.Vector3().lerpVectors(el, ha, t);
+        const dir = new THREE.Vector3().subVectors(ha, el);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 5, 12), coat);
+        ring.position.copy(p);
+        ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
+        fisher.add(ring);
+      }
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.011, 6, 14), furCream);
+      cuff.position.copy(ha).lerp(el, 0.08);
+      cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3().subVectors(ha, el).normalize());
+      fisher.add(cuff);
+      // Mitten with thumb.
+      const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.033, 10, 8), mittMat);
+      mitten.scale.set(1.05, 0.92, 0.92);
+      mitten.position.copy(ha).add(new THREE.Vector3(0.006, 0.002, 0));
+      fisher.add(mitten);
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.022, 2, 5), mittMat);
+      thumb.position.copy(ha).add(new THREE.Vector3(0.012, 0.02, zSide * 0.022));
+      thumb.rotation.z = -0.6;
+      thumb.rotation.x = zSide * 0.5;
+      fisher.add(thumb);
+    }
+
+    // Head, face, beard, knitted beanie and scarf.
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.066, mobile ? 14 : 20, mobile ? 11 : 16), skinMat);
+    head.scale.set(1.0, 1.06, 0.94);
+    head.position.set(0.055, 0.472, 0);
+    fisher.add(head);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.06, 10), skinMat);
+    neck.position.set(0.04, 0.415, 0);
+    fisher.add(neck);
+    // Ears.
+    for (const z of [-0.061, 0.061]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), skinMat);
+      ear.scale.set(0.65, 1.0, 0.5);
+      ear.position.set(0.045, 0.474, z);
+      fisher.add(ear);
+    }
+    // Eyes, irises, brows.
+    for (const z of [-0.025, 0.025]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), eyeWhiteMat);
+      eye.scale.set(0.55, 1.0, 0.85);
+      eye.position.set(0.108, 0.487, z);
+      fisher.add(eye);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 8, 6), eyeDarkMat);
+      iris.scale.set(0.55, 1.0, 1.0);
+      iris.position.set(0.115, 0.486, z);
+      fisher.add(iris);
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, 0.024, 2, 4), beardMat);
+      brow.rotation.x = Math.PI / 2;
+      brow.rotation.z = z > 0 ? 0.18 : -0.18;
+      brow.position.set(0.109, 0.507, z);
+      fisher.add(brow);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), cheekMat);
+      cheek.scale.set(0.5, 0.85, 1.0);
+      cheek.position.set(0.102, 0.463, z * 1.4);
+      fisher.add(cheek);
+    }
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), noseMat);
+    nose.scale.set(1.12, 0.92, 0.9);
+    nose.position.set(0.122, 0.474, 0);
+    fisher.add(nose);
+
+    // Full grey beard, moustache and sideburns built from soft tufts.
+    const beardMain = new THREE.Mesh(new THREE.SphereGeometry(0.056, mobile ? 10 : 14, mobile ? 8 : 12), beardMat);
+    beardMain.scale.set(0.72, 1.02, 1.0);
+    beardMain.position.set(0.098, 0.43, 0);
+    fisher.add(beardMain);
+    for (const z of [-0.04, 0.04]) {
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), beardMat);
+      tuft.scale.set(0.75, 1.15, 0.8);
+      tuft.position.set(0.094, 0.454, z);
+      fisher.add(tuft);
+      const sideburn = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.036, 2, 5), beardMat);
+      sideburn.position.set(0.074, 0.485, z * 1.55);
+      sideburn.rotation.x = z > 0 ? 0.25 : -0.25;
+      fisher.add(sideburn);
+    }
+    const chin = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.065, 8), beardMat);
+    chin.position.set(0.102, 0.393, 0);
+    chin.rotation.z = Math.PI + 0.12;
+    fisher.add(chin);
+    for (const z of [-0.018, 0.018]) {
+      const tash = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.03, 2, 5), beardMat);
+      tash.rotation.x = Math.PI / 2;
+      tash.rotation.z = z > 0 ? -0.35 : 0.35;
+      tash.position.set(0.123, 0.452, z * 1.2);
+      fisher.add(tash);
+    }
+
+    // Knitted beanie: tucked dome, ribbed roll brim and a fluffy pom-pom.
+    const beanieDome = new THREE.Mesh(new THREE.SphereGeometry(0.073, mobile ? 12 : 18, mobile ? 8 : 12, 0, TAU, 0, Math.PI * 0.58), beanieMat);
+    beanieDome.scale.set(1.02, 1.02, 1.0);
+    beanieDome.position.set(0.05, 0.512, 0);
+    beanieDome.rotation.z = 0.08;
+    fisher.add(beanieDome);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.019, 8, mobile ? 16 : 24), creamKnit);
+    brim.rotation.x = Math.PI / 2;
+    brim.position.set(0.052, 0.512, 0);
+    fisher.add(brim);
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), creamKnit);
+    pom.position.set(0.045, 0.592, 0);
+    fisher.add(pom);
+
+    // Red scarf wrap plus two knitted tails with fringe.
+    const scarfWrap = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.026, 8, mobile ? 16 : 24), scarfRed);
+    scarfWrap.rotation.x = Math.PI / 2;
+    scarfWrap.rotation.z = 0.2;
+    scarfWrap.position.set(0.038, 0.405, 0);
+    scarfWrap.scale.set(1.05, 0.95, 1.0);
+    fisher.add(scarfWrap);
+    for (const [tz, len, rot] of [[0.062, 0.15, 0.2], [-0.055, 0.115, -0.16]]) {
+      const tail = new THREE.Mesh(rbox(0.06, len, 0.026, 0.012, 2), scarfRed);
+      tail.position.set(0.115, 0.335 - len * 0.2, tz);
+      tail.rotation.set(rot * 0.5, rot * 0.3, -0.16);
+      fisher.add(tail);
+      for (let f = 0; f < 4; f++) {
+        const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.003, 0.032, 5), creamKnit);
+        fringe.position.set(0.126 - len * 0.11, 0.335 - len * 0.92, tz - 0.021 + f * 0.014);
+        fringe.rotation.z = -0.16;
+        fisher.add(fringe);
+      }
+    }
+
+    // Fishing rod: cork grip, tapered blank, guides, reel, crank and line.
+    const rodAnchor = handN.clone().add(new THREE.Vector3(0.004, 0.0, -0.006));
+    const holeLocal = new THREE.Vector3(HOLE.x, ICE_Y, HOLE.z);
+    fisher.updateMatrixWorld(true);
+    fisher.worldToLocal(holeLocal);
+
     const rodGroup = new THREE.Group();
-    rodGroup.position.copy(handL);
-    const ROD_BASE_Z = -0.5;
-    const ROD_BASE_X = 0.09;
+    rodGroup.position.copy(rodAnchor);
+    const ROD_BASE_Z = -0.58;
+    const ROD_BASE_X = 0.07;
     rodGroup.rotation.set(ROD_BASE_X, 0, ROD_BASE_Z);
-    group.add(rodGroup);
+    fisher.add(rodGroup);
 
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0085, 0.4, 8), rodWood);
-    rod.position.y = 0.2;
-    rodGroup.add(rod);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.075, 10), std(0x5b3720, { roughness: 0.8 }));
-    grip.position.y = 0.035;
+    const rodBlank = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0078, 0.52, 8), rodWood);
+    rodBlank.position.y = 0.26;
+    rodGroup.add(rodBlank);
+    for (let i = 0; i < 4; i++) {
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.0065 - i * 0.001, 0.0014, 4, 10), brassMat);
+      wrap.rotation.x = Math.PI / 2;
+      wrap.position.y = 0.15 + i * 0.08;
+      rodGroup.add(wrap);
+    }
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.085, 10), corkMat);
+    grip.position.y = 0.044;
     rodGroup.add(grip);
-    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.014, 14), std(0xb98e4d, { metalness: 0.9, roughness: 0.32, envMapIntensity: 1.2 }));
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 14), std(0xb98e4d, { metalness: 0.9, roughness: 0.32, envMapIntensity: 1.2 }));
     reel.rotation.z = Math.PI / 2;
-    reel.position.set(0.016, 0.095, 0.01);
+    reel.position.set(0.018, 0.102, 0.012);
     rodGroup.add(reel);
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 12), std(0xd9d2bd, { roughness: 0.5 }));
+    spool.rotation.z = Math.PI / 2;
+    spool.position.set(0.018, 0.102, 0.012);
+    rodGroup.add(spool);
+    const crank = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 5, 10, Math.PI), brassMat);
+    crank.rotation.y = Math.PI / 2;
+    crank.position.set(0.038, 0.101, 0.012);
+    rodGroup.add(crank);
 
-    const lineTop = new THREE.Vector3(HOLE_X + 0.012, ICE + 0.03, HOLE_Z + 0.01);
-    const lineStart = new THREE.Vector3(0, 0.4, 0).applyEuler(rodGroup.rotation).add(rodGroup.position);
+    const ROD_TIP_LENGTH = 0.52;
+    const lineStart = new THREE.Vector3(0, ROD_TIP_LENGTH, 0).applyEuler(rodGroup.rotation).add(rodGroup.position);
+    const lineTop = holeLocal.clone().add(new THREE.Vector3(0.012, 0.052, 0.015));
     const lineBaseLength = Math.max(0.05, lineStart.distanceTo(lineTop));
-    const line = limb(lineStart, lineTop, 0.0021, new THREE.MeshBasicMaterial({
-      color: 0xdceaf5, transparent: true, opacity: 0.55, depthWrite: false
+    const line = limb(lineStart, lineTop, 0.0022, new THREE.MeshBasicMaterial({
+      color: 0xdceaf5, transparent: true, opacity: 0.6, depthWrite: false
     }), 5);
-    group.add(line);
+    fisher.add(line);
     const rodTipNow = new THREE.Vector3();
-    const lineDirection = new THREE.Vector3();
+    const lineDir = new THREE.Vector3();
 
-    /* ---------------- Warm lantern on the ice ---------------- */
+    /* ---------------- Detailed lantern on the ice ---------------- */
 
     const lantern = new THREE.Group();
-    lantern.position.set(0.145, ICE, -0.005);
-    const brass = std(0xc99b55, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.2 });
-    const lanternFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.016, 18), brass);
-    lanternFoot.position.y = 0.008;
+    lantern.position.set(0.205, ICE_Y, 0.1);
+    const lf = 0.05;
+    const lanternFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.018, mobile ? 14 : 20), brassMat);
+    lanternFoot.position.y = 0.009;
     lantern.add(lanternFoot);
+    for (const a of [Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.1, 6), brassMat);
+      post.position.set(Math.cos(a) * 0.036, 0.068, Math.sin(a) * 0.036);
+      lantern.add(post);
+    }
     const lanternOrbMat = glowMat(2.5, 1.3, 0.48);
-    const lanternOrb = new THREE.Mesh(new THREE.SphereGeometry(0.036, 18, 14), lanternOrbMat);
+    const lanternOrb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), lanternOrbMat);
     lanternOrb.position.y = 0.072;
     lantern.add(lanternOrb);
-    const lanternCage = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.007, 6, 24), brass);
-    lanternCage.rotation.x = Math.PI / 2;
-    lanternCage.position.y = 0.072;
-    lantern.add(lanternCage);
-    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.036, 16), brass);
-    lanternCap.position.y = 0.122;
+    const cage = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.0055, 6, 20), brassMat);
+    cage.rotation.x = Math.PI / 2;
+    cage.position.y = 0.072;
+    lantern.add(cage);
+    const cageV = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.004, 5, 16), brassMat);
+    cageV.rotation.y = Math.PI / 2;
+    cageV.position.y = 0.072;
+    lantern.add(cageV);
+    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.034, mobile ? 12 : 18), brassMat);
+    lanternCap.position.y = 0.134;
     lantern.add(lanternCap);
-    const lanternHandle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.005, 6, 18, Math.PI), brass);
-    lanternHandle.position.y = 0.145;
-    lantern.add(lanternHandle);
+    const lanternRing = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.005, 6, 16, Math.PI), brassMat);
+    lanternRing.position.y = 0.16;
+    lantern.add(lanternRing);
+    const lanternSnow = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 6), snowPlainMat);
+    lanternSnow.scale.set(1, 0.32, 1);
+    lanternSnow.position.y = 0.153;
+    lantern.add(lanternSnow);
+    lantern.scale.setScalar(1.32);
     group.add(lantern);
 
     let lanternHalo = null;
@@ -343,230 +676,339 @@ export default {
         map: glowTexture, color: 0xffb066, transparent: true, opacity: 0.2,
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      lanternHalo.position.set(0.145, ICE + 0.08, -0.005);
-      lanternHalo.scale.set(0.3, 0.3, 1);
+      lanternHalo.position.set(lantern.position.x, lantern.position.y + 0.105, lantern.position.z);
+      lanternHalo.scale.set(0.41, 0.41, 1);
       group.add(lanternHalo);
+      // Subtle warm volumetric cone rising from the lantern.
+      const shaft = new THREE.Mesh(
+        new THREE.ConeGeometry(0.13, 0.28, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xffa85c, transparent: true, opacity: 0.022,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+        })
+      );
+      shaft.position.set(lantern.position.x, lantern.position.y + 0.26, lantern.position.z);
+      group.add(shaft);
     }
 
-    /* ---------------- Little ice-fishing shanty (warm window) ---------------- */
+    /* ---------------- Ice-fishing shanty with warm window ---------------- */
 
     const shanty = new THREE.Group();
-    shanty.position.set(0.36, FLOOR, -0.29);
-    shanty.scale.setScalar(1.18);
-    const plankMat = std(0x6b4326, { roughness: 0.78, envMapIntensity: 0.5 });
-    const plankDark = std(0x4a2c19, { roughness: 0.85 });
-    const shantyWalls = new THREE.Mesh(rbox(0.22, 0.17, 0.16, 0.018, 3), plankMat);
-    shantyWalls.position.y = 0.085;
-    shanty.add(shantyWalls);
-
-    // Front gable.
-    const gableShape = new THREE.Shape();
-    gableShape.moveTo(-0.11, 0);
-    gableShape.lineTo(0.11, 0);
-    gableShape.lineTo(0, 0.085);
-    gableShape.closePath();
-    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.16, bevelEnabled: false });
-    gableGeo.translate(0, 0, -0.08);
-    const gable = new THREE.Mesh(gableGeo, plankDark);
-    gable.position.y = 0.17;
-    shanty.add(gable);
-
-    // Snow-covered roof slabs.
-    for (const side of [-1, 1]) {
-      const slab = new THREE.Mesh(rbox(0.155, 0.02, 0.2, 0.01, 2), plankDark);
-      slab.position.set(side * 0.062, 0.213, 0);
-      slab.rotation.z = -side * 0.66;
-      shanty.add(slab);
-      const roofSnow = new THREE.Mesh(snowPillowGeometry(0.145, 0.034, 0.2, 2), snow);
-      roofSnow.position.set(side * 0.064, 0.23, 0);
-      roofSnow.rotation.z = -side * 0.66;
-      shanty.add(roofSnow);
+    const shantyX = 0.45;
+    const shantyZ = -0.2;
+    shanty.position.set(shantyX, Math.max(groundAt(shantyX, shantyZ), ICE_Y - 0.004), shantyZ);
+    shanty.rotation.y = -0.24;
+    shanty.scale.setScalar(1.42);
+    const plankSet = createPaintedWoodSet({ w: 128, h: 128, base: '#744c2c', dark: '#3d2616', planks: 6, horizontal: true, seed: 9 });
+    const plankMat = std(0xffffff, { map: plankSet.map, roughness: 0.82, envMapIntensity: 0.4 });
+    const plankDark = std(0x3f2918, { roughness: 0.86 });
+    const shantyW = 0.25;
+    const shantyH = 0.19;
+    const shantyD = 0.19;
+    const walls = new THREE.Mesh(rbox(shantyW, shantyH, shantyD, 0.014, 2), plankMat);
+    walls.position.y = shantyH * 0.5 + 0.016;
+    shanty.add(walls);
+    // Skids under the hut.
+    for (const z of [-0.065, 0.065]) {
+      const skid = new THREE.Mesh(rbox(0.29, 0.022, 0.025, 0.008, 1), plankDark);
+      skid.position.set(0, 0.011, z);
+      shanty.add(skid);
     }
-    const ridgeSnow = new THREE.Mesh(snowPillowGeometry(0.07, 0.04, 0.205, 2), snow);
-    ridgeSnow.position.set(0, 0.272, 0);
+    // Front gable triangle.
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-shantyW * 0.5, 0);
+    gableShape.lineTo(shantyW * 0.5, 0);
+    gableShape.lineTo(0, 0.1);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: shantyD, bevelEnabled: false });
+    gableGeo.translate(0, 0, -shantyD * 0.5);
+    const gable = new THREE.Mesh(gableGeo, plankDark);
+    gable.position.y = shantyH + 0.014;
+    shanty.add(gable);
+    // Beveled roof slabs with thick snow.
+    for (const side of [-1, 1]) {
+      const slab = new THREE.Mesh(rbox(0.18, 0.024, 0.225, 0.01, 2), plankDark);
+      slab.position.set(side * 0.074, 0.257, 0);
+      slab.rotation.z = -side * 0.68;
+      shanty.add(slab);
+      const roofSnow = new THREE.Mesh(rbox(0.172, 0.036, 0.228, 0.016, 2), snowPlainMat);
+      roofSnow.position.set(side * 0.075, 0.277, 0);
+      roofSnow.rotation.z = -side * 0.68;
+      shanty.add(roofSnow);
+      const roofSnowB = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 7), snowPlainMat);
+      roofSnowB.scale.set(1.15, 0.42, 1.45);
+      roofSnowB.position.set(side * 0.065, 0.298 - side * 0.01, 0.035);
+      roofSnowB.rotation.z = -side * 0.68;
+      shanty.add(roofSnowB);
+    }
+    const ridgeSnow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 6), snowPlainMat);
+    ridgeSnow.scale.set(1.35, 0.55, 2.2);
+    ridgeSnow.position.set(0, 0.32, 0);
     shanty.add(ridgeSnow);
-
-    // Stove pipe with snow cap.
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.13, 10), std(0x2d2520, { metalness: 0.6, roughness: 0.6 }));
-    pipe.position.set(0.065, 0.3, -0.02);
+    // Stove pipe with cap and snow.
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.14, 8), std(0x2d2520, { metalness: 0.6, roughness: 0.6 }));
+    pipe.position.set(0.072, 0.365, -0.03);
     shanty.add(pipe);
-    const pipeSnow = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), snow);
-    pipeSnow.scale.y = 0.5;
-    pipeSnow.position.set(0.065, 0.365, -0.02);
-    shanty.add(pipeSnow);
-
-    // Front wall boards, door and a glowing four-pane window.
-    for (const y of [0.035, 0.095, 0.15]) {
-      const strip = new THREE.Mesh(rbox(0.22, 0.007, 0.006, 0.002, 1), plankDark);
-      strip.position.set(0, y, 0.082);
+    const pipeCap = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.022, 10), std(0x2d2520, { metalness: 0.6, roughness: 0.6 }));
+    pipeCap.position.set(0.072, 0.44, -0.03);
+    shanty.add(pipeCap);
+    // Corner beams.
+    for (const cx of [-shantyW * 0.5, shantyW * 0.5]) {
+      for (const cz of [-shantyD * 0.5, shantyD * 0.5]) {
+        const beam = new THREE.Mesh(rbox(0.022, shantyH + 0.02, 0.022, 0.005, 1), plankDark);
+        beam.position.set(cx, shantyH * 0.5 + 0.016, cz);
+        shanty.add(beam);
+      }
+    }
+    // Front wall boards.
+    for (const y of [0.05, 0.1, 0.155]) {
+      const strip = new THREE.Mesh(rbox(shantyW * 0.99, 0.006, 0.007, 0.002, 1), plankDark);
+      strip.position.set(0, y, shantyD * 0.5 + 0.002);
       shanty.add(strip);
     }
-    const shantyDoor = new THREE.Mesh(rbox(0.055, 0.13, 0.012, 0.008, 2), plankDark);
-    shantyDoor.position.set(0.07, 0.067, 0.083);
-    shanty.add(shantyDoor);
-    const windowFrame = new THREE.Mesh(rbox(0.078, 0.072, 0.012, 0.006, 2), plankDark);
-    windowFrame.position.set(-0.04, 0.112, 0.082);
+    // Door with hinges, knob and a little wreath.
+    const door = new THREE.Mesh(rbox(0.064, 0.14, 0.014, 0.007, 2), plankDark);
+    door.position.set(0.075, 0.086, shantyD * 0.5 + 0.008);
+    shanty.add(door);
+    for (const hy of [0.055, 0.12]) {
+      const hinge = new THREE.Mesh(rbox(0.016, 0.009, 0.005, 0.002, 1), std(0x1c1713, { metalness: 0.6, roughness: 0.6 }));
+      hinge.position.set(0.046, hy, shantyD * 0.5 + 0.017);
+      shanty.add(hinge);
+    }
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 6), brassMat);
+    knob.position.set(0.098, 0.09, shantyD * 0.5 + 0.019);
+    shanty.add(knob);
+    const tinyWreath = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.007, 6, 14), std(0x1c4a32, { roughness: 0.9 }));
+    tinyWreath.position.set(0.075, 0.118, shantyD * 0.5 + 0.018);
+    shanty.add(tinyWreath);
+    // Warm four-pane window.
+    const windowFrame = new THREE.Mesh(rbox(0.09, 0.086, 0.016, 0.006, 2), plankDark);
+    windowFrame.position.set(-0.045, 0.125, shantyD * 0.5 + 0.006);
     shanty.add(windowFrame);
     const shantyWindowMat = glowMat(2.05, 1.16, 0.43);
-    const shantyWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.058, 0.052), shantyWindowMat);
-    shantyWindow.position.set(-0.04, 0.112, 0.0895);
+    const shantyWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.062), shantyWindowMat);
+    shantyWindow.position.set(-0.045, 0.125, shantyD * 0.5 + 0.0145);
     shanty.add(shantyWindow);
-    const muntinV = new THREE.Mesh(rbox(0.007, 0.056, 0.005, 0.002, 1), plankDark);
-    muntinV.position.set(-0.04, 0.112, 0.092);
-    shanty.add(muntinV);
-    const muntinH = new THREE.Mesh(rbox(0.062, 0.007, 0.005, 0.002, 1), plankDark);
-    muntinH.position.set(-0.04, 0.112, 0.092);
+    for (const dx of [-0.011, 0.011]) {
+      const muntin = new THREE.Mesh(rbox(0.0055, 0.064, 0.006, 0.002, 1), plankDark);
+      muntin.position.set(-0.045 + dx, 0.125, shantyD * 0.5 + 0.018);
+      shanty.add(muntin);
+    }
+    const muntinH = new THREE.Mesh(rbox(0.068, 0.0055, 0.006, 0.002, 1), plankDark);
+    muntinH.position.set(-0.045, 0.125, shantyD * 0.5 + 0.018);
     shanty.add(muntinH);
+    // Snow drift piled on the roof edge and against the wall.
+    const wallDrift = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 6), snowPlainMat);
+    wallDrift.scale.set(1.3, 0.35, 0.45);
+    wallDrift.position.set(-0.02, 0.022, shantyD * 0.5 + 0.02);
+    shanty.add(wallDrift);
+    // Icicles under the front eave.
+    const icicleMat = std(0xdceefb, { roughness: 0.14, transparent: true, opacity: 0.8, envMapIntensity: 1.0 });
+    for (let i = 0; i < 5; i++) {
+      const ic = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.03 + (i % 2) * 0.014, 5), icicleMat);
+      ic.position.set(-0.095 + i * 0.048, 0.198, shantyD * 0.5 + 0.012);
+      ic.rotation.x = Math.PI;
+      shanty.add(ic);
+    }
     group.add(shanty);
 
     let shantyHalo = null;
     if (glowTexture) {
+      const winLocal = new THREE.Vector3(-0.045, 0.125, shantyD * 0.5 + 0.06);
+      shanty.updateMatrixWorld(true);
+      const winRoot = shanty.localToWorld(winLocal.clone());
       shantyHalo = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTexture, color: 0xffb066, transparent: true, opacity: 0.16,
         blending: THREE.AdditiveBlending, depthWrite: false
       }));
-      shantyHalo.position.set(0.313, FLOOR + 0.132, -0.18);
-      shantyHalo.scale.set(0.38, 0.38, 1);
+      shantyHalo.position.copy(winRoot);
+      shantyHalo.scale.set(0.55, 0.55, 1);
       group.add(shantyHalo);
     }
 
-    /* ---------------- Pines behind and beside ---------------- */
+    /* ---------------- Layered snow-laden pines ---------------- */
 
     const pines = [
-      [-0.43, -0.18, 0.78, 0x1c4337],
-      [-0.18, -0.36, 0.62, 0x183a30],
-      [0.46, -0.13, 0.72, 0x1d4639],
-      [0.49, -0.32, 0.46, 0x1a3d33]
+      [-0.5, -0.27, 1.25, 0.3, 0],
+      [-0.2, -0.42, 1.1, 0.26, 1],
+      [0.48, -0.32, 1.36, 0.32, 0],
+      [0.23, -0.51, 1.0, 0.24, 1],
+      [-0.62, -0.02, 1.03, 0.255, 1],
+      [0.64, 0.16, 0.86, 0.225, 0]
     ];
-    for (const [px, pz, height, color] of pines) {
-      const pine = createMiniPine(height, color);
-      pine.position.set(px, FLOOR - 0.012, pz);
-      pine.scale.setScalar(1.05);
+    pines.forEach(([px, pz, height, radius, variant], index) => {
+      const pine = createDetailedPine({
+        height,
+        radius,
+        tiers: mobile ? 5 : 6,
+        needleMat: variant ? boughB : boughA,
+        barkMat,
+        coreMat,
+        snowMaterial: snowPlainMat,
+        mobile,
+        variant: index + 1,
+        x: px,
+        y: groundAt(px, pz) - 0.015,
+        z: pz,
+        lean: (index % 2 ? -1 : 1) * 0.025
+      });
       group.add(pine);
-    }
+    });
 
-    /* ---------------- Swaying reeds beside the lake ---------------- */
+    /* ---------------- Alpha-masked reeds (sway) ---------------- */
 
-    const reeds = [];
-    const reedStemMat = std(0x75623a, { roughness: 0.88 });
-    const reedHeadMat = std(0x5b3620, { roughness: 0.95 });
+    const reedMat = new THREE.MeshStandardMaterial({
+      map: createReedTexture(mobile),
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+      metalness: 0,
+      envMapIntensity: 0.35
+    });
     const reedRnd = mulberry32(8821);
-
-    function addReedCluster(baseX, baseZ, count, baseHeight) {
+    const reeds = [];
+    function addReedCluster(px, pz, width, height, count) {
       for (let i = 0; i < count; i++) {
-        const reed = new THREE.Group();
-        const h = baseHeight * (0.72 + reedRnd() * 0.55);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.011, h, 6), reedStemMat);
-        stem.position.y = h / 2;
-        reed.add(stem);
-        const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.062, 4, 8), reedHeadMat);
-        head.position.y = h + 0.018;
-        reed.add(head);
-        const blade = new THREE.Mesh(rbox(0.009, h * 0.55, 0.003, 0.001, 1), reedStemMat);
-        blade.position.set(0.018, h * 0.42, 0);
-        blade.rotation.z = -0.28;
-        reed.add(blade);
-        reed.position.set(
-          baseX + (reedRnd() - 0.5) * 0.07,
-          FLOOR - 0.008,
-          baseZ + (reedRnd() - 0.5) * 0.055
-        );
+        const reed = createReedCluster({ material: reedMat, width, height: height * (0.8 + reedRnd() * 0.4) });
+        const ox = px + (reedRnd() - 0.5) * 0.12;
+        const oz = pz + (reedRnd() - 0.5) * 0.08;
+        reed.position.set(ox, groundAt(ox, oz) - 0.012, oz);
+        reed.rotation.y = reedRnd() * TAU;
         reed.userData.phase = reedRnd() * TAU;
-        reed.userData.amp = 0.055 + reedRnd() * 0.045;
+        reed.userData.amp = 0.05 + reedRnd() * 0.04;
         group.add(reed);
         reeds.push(reed);
       }
     }
-    addReedCluster(-0.33, -0.125, 5, 0.32);
-    addReedCluster(0.33, 0.055, 4, 0.3);
+    addReedCluster(-0.36, 0.3, 0.25, 0.43, 3);
+    addReedCluster(0.44, 0.31, 0.23, 0.39, 2);
+    addReedCluster(-0.57, 0.12, 0.21, 0.35, 2);
 
-    /* ---------------- Low frosty shrubs at the front ---------------- */
+    /* ---------------- Frosty twig shrubs at the front ---------------- */
 
-    const frostMat = std(0x86aea9, {
-      roughness: 0.94, envMapIntensity: 0.5, emissive: 0x243a3c, emissiveIntensity: 0.32
+    const twigMat = new THREE.MeshStandardMaterial({
+      map: createTwigTexture(mobile, 3),
+      alphaTest: 0.34,
+      side: THREE.DoubleSide,
+      roughness: 0.92,
+      metalness: 0,
+      envMapIntensity: 0.35
     });
-    const frostSnow = snowMat({ color: 0xf1f7ff });
-    const shrubRnd = mulberry32(3307);
-    const shrubGeo = new THREE.IcosahedronGeometry(1, 1);
-
-    function addShrubCluster(baseX, baseZ, scale, blobs) {
-      const cluster = new THREE.Group();
-      for (let i = 0; i < blobs; i++) {
-        const r = (0.042 + shrubRnd() * 0.035) * scale;
-        const blob = new THREE.Mesh(shrubGeo, frostMat);
-        blob.position.set(
-          (shrubRnd() - 0.5) * 0.12 * scale,
-          r * 0.52,
-          (shrubRnd() - 0.5) * 0.07 * scale
-        );
-        blob.scale.set(r * 1.2, r * 0.8, r);
-        blob.rotation.y = shrubRnd() * TAU;
-        cluster.add(blob);
-        const cap = new THREE.Mesh(shrubGeo, frostSnow);
-        cap.position.copy(blob.position).add(new THREE.Vector3(0.005, r * 0.48, 0.01));
-        cap.scale.set(r * 0.75, r * 0.34, r * 0.62);
-        cluster.add(cap);
-      }
-      cluster.position.set(baseX, FLOOR - 0.005, baseZ);
-      group.add(cluster);
+    const berryMat = std(0x9c2428, { roughness: 0.5, envMapIntensity: 0.7 });
+    for (const [px, pz, w, h, seed] of [
+      [-0.4, 0.45, 0.27, 0.18, 1],
+      [0.38, 0.45, 0.25, 0.16, 2],
+      [0.05, 0.5, 0.21, 0.145, 3],
+      [-0.65, 0.25, 0.2, 0.135, 4]
+    ]) {
+      const shrub = createFrostShrub({
+        twigMat, snowMaterial: snowPlainMat, berryMat, width: w, height: h, seed
+      });
+      shrub.position.set(px, groundAt(px, pz) - 0.008, pz);
+      shrub.rotation.y = seed * 0.7;
+      group.add(shrub);
     }
-    addShrubCluster(-0.385, 0.335, 1.16, 5);
-    addShrubCluster(0.385, 0.315, 1.22, 5);
-    addShrubCluster(0.02, 0.42, 0.84, 3);
 
-    /* ---------------- Fish that leaps from the hole ---------------- */
+    /* ---------------- Scaled fish for the leap ---------------- */
 
     const fish = new THREE.Group();
-    const fishBodyMat = std(0xe28a3e, {
-      roughness: 0.32, metalness: 0.35, emissive: 0x4a220a, emissiveIntensity: 0.45, envMapIntensity: 1.0
+    const fishMap = makeFishTexture(mobile);
+    const fishBodyMat = std(0xffffff, {
+      map: fishMap,
+      roughness: 0.32,
+      metalness: 0.22,
+      emissive: 0x3a1c08,
+      emissiveIntensity: 0.3,
+      envMapIntensity: 0.95
     });
-    const fishBellyMat = std(0xf2d5a2, { roughness: 0.46, metalness: 0.1 });
-    const fishFinMat = std(0xc9733a, { roughness: 0.4, metalness: 0.2 });
-    const fishBody = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), fishBodyMat);
-    fishBody.scale.set(0.073, 0.033, 0.025);
+    const fishFinMat = std(0xd07c33, {
+      roughness: 0.4,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide
+    });
+    const fishBody = new THREE.Mesh(new THREE.SphereGeometry(1, mobile ? 12 : 18, mobile ? 9 : 14), fishBodyMat);
+    fishBody.scale.set(0.084, 0.038, 0.026);
     fish.add(fishBody);
-    const fishBelly = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), fishBellyMat);
-    fishBelly.scale.set(0.058, 0.02, 0.021);
-    fishBelly.position.set(0.006, -0.013, 0.006);
-    fish.add(fishBelly);
-    const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.062, 4, 1), fishFinMat);
-    fishTail.rotation.z = Math.PI / 2;
-    fishTail.scale.z = 0.24;
-    fishTail.position.x = -0.092;
-    fish.add(fishTail);
-    const fishDorsal = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.032, 4, 1), fishFinMat);
-    fishDorsal.scale.z = 0.3;
-    fishDorsal.position.set(-0.006, 0.033, 0);
-    fish.add(fishDorsal);
-    const fishEye = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 8, 6), new THREE.MeshBasicMaterial({ color: 0x160d08 }));
-    fishEye.position.set(0.05, 0.012, 0.021);
-    fish.add(fishEye);
+    // Gill plate.
+    for (const z of [-0.021, 0.021]) {
+      const gill = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0022, 5, 14, Math.PI * 0.85), fishFinMat);
+      gill.position.set(0.043, 0.002, z);
+      gill.rotation.z = 1.9;
+      gill.rotation.y = z > 0 ? 0 : Math.PI;
+      fish.add(gill);
+    }
+    // Tail fin: two-lobed, thin extruded shape.
+    const tailShape = new THREE.Shape();
+    tailShape.moveTo(0, 0);
+    tailShape.quadraticCurveTo(-0.03, 0.018, -0.078, 0.056);
+    tailShape.quadraticCurveTo(-0.058, 0.018, -0.052, 0);
+    tailShape.quadraticCurveTo(-0.058, -0.018, -0.078, -0.056);
+    tailShape.quadraticCurveTo(-0.03, -0.018, 0, 0);
+    const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.007, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, steps: 1 });
+    tailGeo.translate(0, 0, -0.0035);
+    const tail = new THREE.Mesh(tailGeo, fishFinMat);
+    tail.position.set(-0.072, 0, 0);
+    fish.add(tail);
+    // Dorsal fin.
+    const dorsalShape = new THREE.Shape();
+    dorsalShape.moveTo(0.03, 0);
+    dorsalShape.quadraticCurveTo(0.0, 0.04, -0.035, 0.008);
+    dorsalShape.quadraticCurveTo(-0.01, 0.004, 0.03, 0);
+    const dorsalGeo = new THREE.ExtrudeGeometry(dorsalShape, { depth: 0.004, bevelEnabled: false });
+    dorsalGeo.translate(0, 0, -0.002);
+    const dorsal = new THREE.Mesh(dorsalGeo, fishFinMat);
+    dorsal.position.set(0.002, 0.028, 0);
+    fish.add(dorsal);
+    // Small pectoral fins on both flanks.
+    for (const z of [-0.023, 0.023]) {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 4), fishFinMat);
+      fin.rotation.z = 1.95;
+      fin.rotation.x = z > 0 ? 0.4 : -0.4;
+      fin.scale.z = 0.22;
+      fin.position.set(0.024, -0.014, z);
+      fish.add(fin);
+    }
+    // Eyes with gold ring and dark pupil.
+    for (const z of [-0.0215, 0.0215]) {
+      const ring = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 6), std(0xe8c35d, { roughness: 0.35, metalness: 0.4 }));
+      ring.scale.x = 0.55;
+      ring.position.set(0.058, 0.012, z);
+      fish.add(ring);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0058, 8, 6), new THREE.MeshBasicMaterial({ color: 0x120b07 }));
+      pupil.scale.x = 0.6;
+      pupil.position.set(0.063, 0.012, z);
+      fish.add(pupil);
+    }
+    // Mouth.
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0026, 5, 10, Math.PI), std(0x5b2c15));
+    mouth.rotation.y = Math.PI / 2;
+    mouth.rotation.x = Math.PI;
+    mouth.position.set(0.082, -0.004, 0);
+    fish.add(mouth);
     fish.visible = false;
     group.add(fish);
 
-    // Splash ring and droplets on the ice.
+    // Splash ring, crown and droplets.
     const splashRingMat = new THREE.MeshBasicMaterial({
       color: 0xe4f3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
     });
-    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.062, 0.08, 26), splashRingMat);
+    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.088, 0.124, mobile ? 22 : 32), splashRingMat);
     splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(HOLE_X, ICE + 0.012, HOLE_Z);
+    splashRing.position.set(HOLE.x, ICE_Y + 0.012, HOLE.z);
     splashRing.visible = false;
     group.add(splashRing);
 
     const dropMat = new THREE.MeshBasicMaterial({ color: 0xe8f5ff, transparent: true, opacity: 0.9 });
-    const dropGeo = new THREE.SphereGeometry(0.0075, 8, 6);
+    const dropGeo = new THREE.SphereGeometry(0.008, 7, 5);
     const drops = [];
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * TAU + 0.35;
-      const radial = 0.55 + (i % 3) * 0.26;
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * TAU + 0.35;
+      const radial = 0.5 + (i % 4) * 0.2;
       const drop = new THREE.Mesh(dropGeo, dropMat);
       drop.visible = false;
-      drop.userData = {
-        angle,
-        radial,
-        vy: 1.15 + (i % 4) * 0.13
-      };
+      drop.userData = { angle, radial, vy: 1.05 + (i % 4) * 0.15 };
       group.add(drop);
       drops.push(drop);
     }
@@ -578,26 +1020,25 @@ export default {
     const JUMP_DUR = 1.1;
 
     function update(time) {
-      // Grandad gives the rod a small, occasional lift and wiggle.
+      waterMat.uniforms.uTime.value = time;
+
+      // Grandad teases the rod now and then; the line stays tied to the tip.
       const rodCycle = (time + 0.7) % 5.2;
       let tease = 0;
       if (rodCycle > 2.9 && rodCycle < 4.5) {
         const u = (rodCycle - 2.9) / 1.6;
         tease = Math.sin(u * Math.PI * 2.0) * Math.sin(u * Math.PI);
       }
-      rodGroup.rotation.z = ROD_BASE_Z + 0.22 * tease;
-      rodGroup.rotation.x = ROD_BASE_X + 0.06 * tease;
-
-      // Keep the fishing line joined to the moving rod tip.
-      rodGroup.updateMatrix();
-      rodTipNow.set(0, 0.4, 0).applyMatrix4(rodGroup.matrix);
+      rodGroup.rotation.z = ROD_BASE_Z + 0.2 * tease;
+      rodGroup.rotation.x = ROD_BASE_X + 0.055 * tease;
+      rodTipNow.set(0, ROD_TIP_LENGTH, 0).applyEuler(rodGroup.rotation).add(rodGroup.position);
       line.position.copy(lineTop).add(rodTipNow).multiplyScalar(0.5);
-      lineDirection.subVectors(rodTipNow, lineTop);
-      const lineLength = Math.max(0.05, lineDirection.length());
-      line.quaternion.setFromUnitVectors(UP, lineDirection.normalize());
+      lineDir.subVectors(rodTipNow, lineTop);
+      const lineLength = Math.max(0.05, lineDir.length());
+      line.quaternion.setFromUnitVectors(UP, lineDir.normalize());
       line.scale.set(1, lineLength / lineBaseLength, 1);
 
-      // Reeds sway very gently behind the lake.
+      // Reeds lean and sway.
       for (const reed of reeds) {
         const phase = reed.userData.phase;
         const amp = reed.userData.amp;
@@ -605,7 +1046,7 @@ export default {
         reed.rotation.x = Math.sin(time * 0.85 + phase * 1.4) * amp * 0.55;
       }
 
-      // Fish cycle: wait, leap out of the hole, flop back down.
+      // Fish cycle: wait, leap out of the hole, flop back in.
       const cycle = (time + 2.6) % JUMP_PERIOD;
       const jp = (cycle - JUMP_START) / JUMP_DUR;
       if (jp > 0 && jp < 1) {
@@ -613,46 +1054,43 @@ export default {
         const pop = Math.min(1, jp * 6, (1 - jp) * 6);
         fish.visible = true;
         fish.position.set(
-          HOLE_X + 0.022 * jp,
-          ICE + 0.012 + arc * 0.34,
-          HOLE_Z + 0.032 * arc
+          HOLE.x + 0.04 * jp,
+          ICE_Y + 0.012 + arc * 0.56,
+          HOLE.z + 0.052 * arc
         );
         fish.rotation.set(
           0.24 * Math.sin(jp * 8.0),
-          0.55 * arc,
-          0.7 + jp * 4.8
+          0.52 * arc - 0.25,
+          0.62 + jp * 4.9
         );
-        fish.scale.setScalar(1.04 * Math.max(0.1, pop));
+        fish.scale.setScalar(1.55 * Math.max(0.1, pop));
       } else {
         fish.visible = false;
       }
 
-      // Splash when the fish drops back through the hole.
       const sq = (cycle - (JUMP_START + JUMP_DUR)) / 0.55;
       if (sq >= 0 && sq <= 1) {
         splashRing.visible = true;
-        const ringScale = 1 + sq * 2.1;
-        splashRing.scale.setScalar(ringScale);
+        splashRing.scale.setScalar(1 + sq * 2.3);
         splashRingMat.opacity = 0.85 * Math.pow(1 - sq, 2);
         for (const drop of drops) {
           const { angle, radial, vy } = drop.userData;
           drop.visible = sq < 0.96;
           drop.position.set(
-            HOLE_X + Math.cos(angle) * radial * sq * 0.1,
-            ICE + 0.014 + (vy * sq - 2.0 * sq * sq) * 0.42,
-            HOLE_Z + Math.sin(angle) * radial * sq * 0.085
+            HOLE.x + Math.cos(angle) * radial * sq * 0.14,
+            ICE_Y + 0.014 + (vy * sq - 2.0 * sq * sq) * 0.46,
+            HOLE.z + Math.sin(angle) * radial * sq * 0.12
           );
-          const scale = 1 - sq * 0.45;
-          drop.scale.setScalar(scale);
+          drop.scale.setScalar(1.18 - sq * 0.5);
         }
       } else {
         splashRing.visible = false;
         for (const drop of drops) drop.visible = false;
       }
 
-      // Bobbing float and soft ripple.
-      bobber.position.y = ICE + 0.018 + 0.0055 * Math.sin(time * 2.3);
-      bobberCap.position.y = 0.01;
+      // Bobbing float, halo and ripple.
+      bobber.position.y = ICE_Y + 0.022 + 0.0055 * Math.sin(time * 2.3);
+      bobTop.rotation.y = time * 0.8;
       if (bobberHalo) {
         bobberHalo.position.y = bobber.position.y;
         bobberHalo.material.opacity = 0.15 + 0.05 * Math.sin(time * 2.3);
@@ -661,34 +1099,38 @@ export default {
       ripple.scale.setScalar(0.9 + ripplePulse * 0.45);
       rippleMat.opacity = (0.1 + 0.13 * (1 - ripplePulse)) * (sq >= 0 && sq <= 1 ? 0.2 : 1);
 
-      // Warm lantern and shanty window gently flicker.
-      const lf = 0.92 + 0.06 * Math.sin(time * 7.3) + 0.035 * Math.sin(time * 13.1 + 1.2);
-      lanternOrbMat.color.setRGB(2.5 * lf, 1.3 * lf, 0.48 * lf);
-      if (lanternHalo) lanternHalo.material.opacity = 0.18 * lf;
-      const wf = 0.93 + 0.05 * Math.sin(time * 2.1 + 0.4) + 0.025 * Math.sin(time * 6.4 + 1.1);
-      shantyWindowMat.color.setRGB(2.05 * wf, 1.16 * wf, 0.43 * wf);
-      if (shantyHalo) shantyHalo.material.opacity = 0.14 * wf;
+      // Warm lantern and shanty window flicker.
+      const lflick = 0.92 + 0.06 * Math.sin(time * 7.3) + 0.035 * Math.sin(time * 13.1 + 1.2);
+      lanternOrbMat.color.setRGB(2.5 * lflick, 1.3 * lflick, 0.48 * lflick);
+      if (lanternHalo) lanternHalo.material.opacity = 0.18 * lflick;
+      const wflick = 0.93 + 0.05 * Math.sin(time * 2.1 + 0.4) + 0.025 * Math.sin(time * 6.4 + 1.1);
+      shantyWindowMat.color.setRGB(2.05 * wflick, 1.16 * wflick, 0.43 * wflick);
+      if (shantyHalo) shantyHalo.material.opacity = 0.14 * wflick;
     }
 
-    // Merge all static leaf meshes that share a material to cut draw calls.
-    // Animated pieces stay separate so their motion is untouched.
+    // Merge every static mesh that shares a material into one draw call.
+    // Moving parts stay separate so their animation is untouched.
     const dynamic = new Set([
       rodGroup, line, fish, splashRing, bobber, ripple,
-      lanternOrb, shantyWindow, bobberHalo, lanternHalo, shantyHalo,
-      ...drops, ...reeds
+      lanternOrb, shantyWindow, lantern, shanty, ...drops, ...reeds
     ].filter(Boolean));
+    // Lantern and shanty are groups with static pieces; only their glowing
+    // parts and halos need to stay separate, so merge their static siblings.
+    dynamic.delete(lantern);
+    dynamic.delete(shanty);
     mergeStaticMeshes(group, {
+      vertexColorSimple: true,
       skip: (mesh) => {
         let node = mesh;
         while (node && node !== group) {
           if (dynamic.has(node)) return true;
+          if (node === shantyWindow || node === lanternOrb) return true;
           node = node.parent;
         }
         return false;
       }
     });
 
-    // Put everything in a clean pose before the first visible frame.
     update(0);
 
     return { group, update };

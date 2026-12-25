@@ -11,22 +11,26 @@ import { createUI } from './ui.js';
 import { Pipeline } from './pipeline.js';
 import { bakeBlurredBackdrop } from './backdrop.js';
 import { mergeStaticMeshes } from './utils/merge.js';
-import scenes from './scenes/index.js';
 
 const canvas = document.getElementById('stage');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
-const mobile = coarsePointer || Math.min(window.innerWidth, window.innerHeight) < 620;
+const mobile = coarsePointer || Math.min(window.innerWidth, window.innerHeight) < 700;
 
+// Two quality tiers. Phones get the light build: 1.25x pixel cap, one post
+// pass, baked shadows only, fewer flakes, procedural phone glass and one
+// downloaded scene. Desktops keep bloom, soft shadows and the full glass.
 const quality = {
   mobile,
+  tier: mobile ? 'mobile' : 'desktop',
   anisotropy: 4,
-  dprCap: CONFIG.quality.maxPixelRatio,
+  dprCap: mobile ? CONFIG.quality.mobileMaxPixelRatio : CONFIG.quality.desktopMaxPixelRatio,
   minDpr: mobile ? CONFIG.quality.mobileMinPixelRatio : CONFIG.quality.desktopMinPixelRatio
 };
 const DPR_CAP = quality.dprCap;
 const MIN_DPR = quality.minDpr;
+const SNOW_MIN = mobile ? 0.6 : 0.55;
 
 const SNOW_CALM = 1.16;
 const SNOW_STORM = 0.34;
@@ -421,7 +425,7 @@ function frame(now) {
 
   // The glass reflections stay quiet and clear; no broad glow sprites.
   const wake = state.mode === 'unlocked' ? 1 : state.mode === 'unlocking' ? snowglobe.reveal : 0;
-  snowglobe.glassMat.envMapIntensity = 1.3 + 0.25 * wake;
+  snowglobe.setGlassWake(wake);
 
   pipeline.render(dtReal, elapsed);
   renderedFrames++;
@@ -438,7 +442,7 @@ function frame(now) {
   // Adaptive quality: step resolution down when the frame rate drops, then
   // drop bloom, then thin the snow. Once all steps are used it stays put.
   const fullyDegraded =
-    dpr <= MIN_DPR + 0.01 && !pipeline.bloomEnabled && snowDensity <= 0.55;
+    dpr <= MIN_DPR + 0.01 && !pipeline.bloomEnabled && snowDensity <= SNOW_MIN + 0.001;
   if (pageReady && !fullyDegraded && !document.hidden) {
     if (perfStart && now >= perfStart) {
       perfFrames++;
@@ -446,13 +450,13 @@ function frame(now) {
         const fps = (perfFrames * 1000) / (now - perfStart);
         if (fps < 30) {
           if (dpr > MIN_DPR + 0.01) {
-            dpr = Math.max(MIN_DPR, dpr - 0.18);
+            dpr = Math.max(MIN_DPR, dpr - (mobile ? 0.12 : 0.18));
             dprOverride = dpr;
             resize();
           } else if (pipeline.bloomEnabled) {
             pipeline.setBloomEnabled(false);
-          } else if (snowDensity > 0.55) {
-            snowDensity = 0.55;
+          } else if (snowDensity > SNOW_MIN + 0.001) {
+            snowDensity = SNOW_MIN;
             snowglobe.snow.setDensity(snowDensity);
           }
         }
@@ -533,13 +537,13 @@ async function init() {
     table = createTable({ mats, quality, lights });
     scene.add(table.group);
 
-    snowglobe = createSnowglobe({ mats, quality, lights, scenes });
+    snowglobe = createSnowglobe({ mats, quality, lights });
     scene.add(snowglobe.group);
 
     letter3d = createLetter({ mats, quality });
     scene.add(letter3d.group);
 
-    pipeline = new Pipeline(renderer, scene, camera);
+    pipeline = new Pipeline(renderer, scene, camera, { mobile });
 
     // Bake the softly blurred room once, then keep only its texture as the
     // background. Static shadows are rendered into the shadow map once here.
@@ -554,9 +558,9 @@ async function init() {
       scene,
       camera,
       hide: hiddenForBake,
-      width: 360,
-      height: 640,
-      radius: 2.1,
+      width: mobile ? 288 : 360,
+      height: mobile ? 512 : 640,
+      radius: mobile ? 1.9 : 2.1,
       passes: 2
     });
     const wideCamera = camera.clone();
@@ -567,9 +571,9 @@ async function init() {
       scene,
       camera: wideCamera,
       hide: hiddenForBake,
-      width: 864,
-      height: 240,
-      radius: 1.5,
+      width: mobile ? 640 : 864,
+      height: mobile ? 180 : 240,
+      radius: mobile ? 1.35 : 1.5,
       passes: 2
     });
     scene.background = backdrop.texture;
@@ -579,6 +583,17 @@ async function init() {
     room.group.visible = false;
     renderer.shadowMap.autoUpdate = false;
     lights.mantel.visible = false;
+
+    // Phone tier: the cabin's shadows are baked into the backdrop. Turn off
+    // live shadow-map sampling and rely on baked contact decals instead.
+    if (mobile) {
+      lights.key.castShadow = false;
+      renderer.shadowMap.enabled = false;
+      if (lights.key.shadow.map) {
+        lights.key.shadow.map.dispose();
+        lights.key.shadow.map = null;
+      }
+    }
 
     // A faint live fire shimmer in front of the baked hearth.
     fireOverlay = new THREE.Sprite(new THREE.SpriteMaterial({

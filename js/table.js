@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TAU, mulberry32 } from './utils/math.js';
+import { mergeStaticMeshes } from './utils/merge.js';
 
 function clonePlankMaterial(base, index) {
   const m = base.clone();
@@ -200,7 +201,32 @@ export function createTable({ mats, quality = {}, lights }) {
 
   sprig.position.set(-0.86, 0.005, 1.42);
   sprig.rotation.y = 0.45;
+  mergeStaticMeshes(sprig);
   group.add(sprig);
+
+  // Soft baked contact shadows under the props. These keep the table grounded
+  // on phones, where live shadow-map sampling is switched off.
+  const decalMat = new THREE.MeshBasicMaterial({
+    map: mats.textures.contactShadow,
+    transparent: true,
+    opacity: 0.5,
+    color: 0x000000,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const decalGroup = new THREE.Group();
+  group.add(decalGroup);
+  const addDecal2 = (x, z, w, d) => {
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(w, d), decalMat);
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.set(x, 0.003, z);
+    decal.renderOrder = 1;
+    decalGroup.add(decal);
+  };
+  addDecal2(-1.46, 1.44, 0.62, 0.6);
+  addDecal2(1.5, 2.0, 0.52, 0.5);
+  addDecal2(-0.84, 1.52, 0.72, 0.5);
+  mergeStaticMeshes(decalGroup);
 
   function update(time) {
     for (const c of candles) {

@@ -1122,8 +1122,8 @@ export function createSnowBasin({
       envMapIntensity: 0.35,
       // A little self-light so the cut earth reads warm brown in the dark
       // lower globe instead of falling to black.
-      emissive: new THREE.Color(0x34231a),
-      emissiveIntensity: 0.55,
+      emissive: new THREE.Color(0x4a3020),
+      emissiveIntensity: 0.85,
       emissiveMap: soilSet.map,
       side: THREE.DoubleSide
     });

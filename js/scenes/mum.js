@@ -1101,6 +1101,110 @@ export default {
       waveArm.rotation.x = 0.1;
     }
 
+    /* ---------------- Cutaway burrow with a sleeping fox in the soil ---------------- */
+
+    const burrow = new THREE.Group();
+    {
+      const soilR = Math.sqrt(Math.max(0.04, 1.16 * 1.16 - 0.69 * 0.69)) - 0.004;
+      const ang = 0.34;
+      const bp = new THREE.Vector3(Math.sin(ang) * soilR, -0.69, Math.cos(ang) * soilR);
+      burrow.position.copy(bp);
+      // Face the opening outward from the globe's centre and tilt with the
+      // curved soil surface so the cutaway is seen straight on.
+      burrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), bp.clone().normalize());
+      group.add(burrow);
+
+      const cavityMat = std(0x1b110b, { roughness: 0.98, emissive: 0x120a06, emissiveIntensity: 0.6 });
+      const rimMat = std(0x5c4029, { roughness: 0.96, emissive: 0x24160d, emissiveIntensity: 0.5, side: THREE.DoubleSide });
+      const foxMat = std(0xc4632a, { roughness: 0.86, emissive: 0x4a1f0b, emissiveIntensity: 0.7 });
+      const foxWhite = std(0xf1e6d2, { roughness: 0.88, emissive: 0x40372c, emissiveIntensity: 0.6 });
+      const foxDark = std(0x2a1a12, { roughness: 0.7 });
+
+      // Dark hollow set just under the soil surface.
+      const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 12), cavityMat);
+      cavity.scale.set(1.18, 0.78, 0.42);
+      cavity.position.set(0, 0, -0.028);
+      burrow.add(cavity);
+
+      // Raised earth lip around the opening.
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.022, 8, 22), rimMat);
+      lip.scale.set(1.18, 0.78, 0.75);
+      lip.position.set(0, 0, 0.012);
+      burrow.add(lip);
+
+      // Fox curled up asleep inside, facing outward.
+      const fox = new THREE.Group();
+      fox.position.set(0.006, -0.012, 0.03);
+      burrow.add(fox);
+
+      const foxBody = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), foxMat);
+      foxBody.scale.set(1.35, 0.72, 0.74);
+      foxBody.position.set(-0.01, 0.004, 0);
+      fox.add(foxBody);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 8), foxWhite);
+      belly.scale.set(1.2, 0.5, 0.56);
+      belly.position.set(0.026, -0.026, 0.03);
+      fox.add(belly);
+
+      // Head resting on paws, turned out to the viewer.
+      const foxHead = new THREE.Group();
+      foxHead.position.set(0.052, 0, 0.035);
+      foxHead.rotation.set(0.06, 0.45, -0.12);
+      fox.add(foxHead);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 9), foxMat);
+      skull.scale.set(1.05, 0.88, 0.92);
+      foxHead.add(skull);
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 7), foxWhite);
+      muzzle.scale.set(0.92, 0.72, 1.2);
+      muzzle.position.set(0.026, -0.012, 0.016);
+      foxHead.add(muzzle);
+      const noseF = new THREE.Mesh(new THREE.SphereGeometry(0.008, 7, 5), foxDark);
+      noseF.position.set(0.049, -0.008, 0.022);
+      foxHead.add(noseF);
+      for (const s of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0022, 5, 8, Math.PI), foxDark);
+        eye.position.set(0.016 + s * 0.014, 0.01, 0.028 + s * 0.004);
+        eye.rotation.set(0.1, s * 0.35, s > 0 ? 0.2 : Math.PI - 0.2);
+        foxHead.add(eye);
+      }
+      // Ears on pivots so they can twitch during a fidget.
+      const ears = [];
+      for (const s of [-1, 1]) {
+        const ear = new THREE.Group();
+        ear.position.set(-0.004, 0.026, s * 0.02);
+        ear.rotation.z = -0.22;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.04, 6), foxMat);
+        cone.position.y = 0.018;
+        ear.add(cone);
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.024, 5), foxWhite);
+        inner.position.set(0.004, 0.014, 0);
+        ear.add(inner);
+        foxHead.add(ear);
+        ears.push(ear);
+      }
+      // Curled bushy tail wrapping around the front, with a white tip.
+      const tail = new THREE.Group();
+      tail.position.set(-0.07, -0.006, 0.025);
+      fox.add(tail);
+      const tailBody = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 8), foxMat);
+      tailBody.scale.set(1.9, 0.62, 0.66);
+      tailBody.rotation.z = 0.26;
+      tail.add(tailBody);
+      const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 7), foxWhite);
+      tailTip.scale.set(1.25, 0.8, 0.8);
+      tailTip.position.set(0.062, 0.02, 0.004);
+      tail.add(tailTip);
+      // Front paws tucked under the chin.
+      for (const s of [-1, 1]) {
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), foxDark);
+        paw.scale.set(1.5, 0.6, 0.9);
+        paw.position.set(0.072, -0.03, 0.045 + s * 0.02);
+        fox.add(paw);
+      }
+
+      burrow.userData = { body: foxBody, head: foxHead, tail, ears, baseHeadY: foxHead.position.y, baseHeadRotZ: foxHead.rotation.z };
+    }
+
     /* ---------------- Fairy light points (all warm white) ---------------- */
 
     if (bulbPositions.length) {
@@ -1157,11 +1261,33 @@ export default {
         head.rotation.z = 0.07 * Math.sin(time * 3.4 - 0.4);
       }
       snowman.rotation.z = 0.022 * Math.sin(time * 1.7);
+
+      // Burrow fox: slow gentle breathing, a lazy tail flick, and a small
+      // fidget every few seconds (ear twitch, head lift, body wiggle).
+      {
+        const b = burrow.userData;
+        const cycle = (time + 1.4) % 7.5;
+        let env = 0;
+        let wiggle = 0;
+        if (cycle > 5.6 && cycle < 6.7) {
+          const u = (cycle - 5.6) / 1.1;
+          env = Math.sin(Math.PI * u);
+          wiggle = Math.sin(u * Math.PI * 5.0);
+        }
+        const breath = Math.sin(time * 1.7);
+        b.body.scale.set(1.35 * (1 + 0.045 * breath), 0.72 * (1 + 0.06 * breath), 0.74 * (1 + 0.03 * breath));
+        b.tail.rotation.z = 0.04 * Math.sin(time * 1.1) + 0.24 * env * (0.6 + 0.4 * wiggle);
+        b.ears[0].rotation.x = 0.12 * env * Math.max(0, wiggle);
+        b.ears[1].rotation.x = 0.1 * env * Math.max(0, -wiggle);
+        b.head.position.y = b.baseHeadY + 0.014 * env + 0.002 * breath;
+        b.head.rotation.z = b.baseHeadRotZ + 0.17 * env * (0.6 + 0.4 * wiggle);
+        b.head.rotation.x = 0.06 + 0.05 * Math.sin(time * 0.9) + 0.1 * env;
+      }
     }
 
     /* ---------------- Merge static meshes ---------------- */
 
-    const dynamic = new Set([waveArm]);
+    const dynamic = new Set([waveArm, waveElbow, burrow]);
     mergeStaticMeshes(group, {
       vertexColorSimple: true,
       skip: (mesh) => {

@@ -15,105 +15,7 @@ function clonePlankMaterial(base, index) {
   return m;
 }
 
-function buildCandle({ mats, x, z, height, radius, phase }) {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-
-  // Turned brass chamberstick.
-  const holder = new THREE.Mesh(
-    new THREE.LatheGeometry(
-      [
-        [0.0, 0.0], [0.17, 0.0], [0.18, 0.016], [0.158, 0.038], [0.076, 0.052],
-        [0.044, 0.085], [0.036, 0.13], [0.07, 0.155], [0.125, 0.17],
-        [0.132, 0.19], [0.11, 0.205], [0.0, 0.205]
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-      40
-    ),
-    mats.brass
-  );
-  holder.castShadow = true;
-  holder.receiveShadow = true;
-  group.add(holder);
-
-  const waxMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xf0e1c8,
-    roughness: 0.56,
-    metalness: 0,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(0xfff1db),
-    sheenRoughness: 0.5,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.5,
-    emissive: new THREE.Color(0xff8c44),
-    emissiveIntensity: 0.028,
-    envMapIntensity: 0.55
-  });
-
-  const wax = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.92, radius, height, 28, 4, false),
-    waxMaterial
-  );
-  wax.position.y = 0.2 + height * 0.5;
-  wax.castShadow = true;
-  wax.receiveShadow = true;
-  group.add(wax);
-
-  // Softly melted, uneven crown.
-  const crown = new THREE.Mesh(
-    new THREE.SphereGeometry(radius * 0.93, 24, 10, 0, TAU, 0, Math.PI * 0.5),
-    waxMaterial
-  );
-  crown.scale.set(1, 0.26, 1);
-  crown.position.y = 0.2 + height - 0.008;
-  group.add(crown);
-
-  const wick = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.011, 0.1, 6),
-    new THREE.MeshStandardMaterial({ color: 0x1a110b, roughness: 0.9 })
-  );
-  wick.position.y = 0.2 + height + 0.04;
-  group.add(wick);
-
-  const flameY = 0.2 + height + 0.14;
-
-  const flameMat = new THREE.SpriteMaterial({
-    map: mats.textures.flame,
-    color: 0xffe8c8,
-    transparent: true,
-    opacity: 0.78,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false
-  });
-  const flame = new THREE.Sprite(flameMat);
-  flame.position.set(0, flameY, 0.0);
-  flame.scale.set(0.155, 0.26, 1);
-  group.add(flame);
-
-  const core = new THREE.Sprite(flameMat.clone());
-  core.material.color.setHex(0xfff4dc);
-  core.material.opacity = 0.5;
-  core.position.set(0, flameY - 0.008, 0.012);
-  core.scale.set(0.06, 0.135, 1);
-  group.add(core);
-
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: mats.textures.glow,
-    color: 0xff9a52,
-    transparent: true,
-    opacity: 0.13,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false
-  }));
-  halo.position.set(0, flameY + 0.02, -0.01);
-  halo.scale.set(0.5, 0.5, 1);
-  group.add(halo);
-
-  return { group, flame, core, halo, baseY: 0.2 + height, phase };
-}
-
-export function createTable({ mats, quality = {}, lights }) {
+export function createTable({ mats, quality = {} }) {
   const group = new THREE.Group();
   const mobile = Boolean(quality.mobile);
 
@@ -139,17 +41,6 @@ export function createTable({ mats, quality = {}, lights }) {
   backing.rotation.x = -Math.PI / 2;
   backing.position.set(0, -0.095, 1.3);
   group.add(backing);
-
-  /* ---------- Candles ---------- */
-
-  const candleL = buildCandle({ mats, x: -1.46, z: 1.42, height: 0.78, radius: 0.105, phase: 0.3 });
-  const candleR = buildCandle({ mats, x: 1.5, z: 1.98, height: 0.47, radius: 0.083, phase: 1.6 });
-  group.add(candleL.group, candleR.group);
-
-  lights.candleL.position.set(-1.46, candleL.baseY + 0.22, 1.46);
-  lights.candleR.position.set(1.5, candleR.baseY + 0.2, 2.01);
-
-  const candles = [candleL, candleR];
 
   /* ---------- Pine sprig, pinecones and berries on the table ---------- */
 
@@ -223,24 +114,11 @@ export function createTable({ mats, quality = {}, lights }) {
     decal.renderOrder = 1;
     decalGroup.add(decal);
   };
-  addDecal2(-1.46, 1.44, 0.62, 0.6);
-  addDecal2(1.5, 2.0, 0.52, 0.5);
   addDecal2(-0.84, 1.52, 0.72, 0.5);
   mergeStaticMeshes(decalGroup);
 
-  function update(time) {
-    for (const c of candles) {
-      const t = time * 9 + c.phase * 3.1;
-      const flicker = 0.88 + 0.1 * Math.sin(t) + 0.06 * Math.sin(t * 2.3 + 1.1) + 0.04 * Math.sin(t * 3.7);
-      const lean = 0.035 * Math.sin(t * 0.7 + 1.2);
-      c.flame.scale.set(0.155 * (0.92 + 0.12 * flicker), 0.26 * flicker, 1);
-      c.flame.material.rotation = lean;
-      c.flame.material.opacity = 0.68 + 0.12 * flicker;
-      c.core.scale.set(0.06 * (0.95 + 0.1 * flicker), 0.135 * flicker, 1);
-      c.halo.material.opacity = 0.1 + 0.05 * flicker;
-      c.halo.scale.setScalar(0.5 + 0.05 * flicker);
-    }
-  }
+  // The table is static now that the candles are gone.
+  function update() {}
 
-  return { group, update, candles };
+  return { group, update };
 }

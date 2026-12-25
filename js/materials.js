@@ -145,17 +145,17 @@ export function createMaterials(renderer, quality = {}) {
     envMapIntensity: 0.24
   });
 
-  // Aged bronze bands: deep brown with a soft warm sheen, not bright gold.
+  // Polished brass rings and fittings: warm gold with a soft brushed sheen.
   const brass = new THREE.MeshStandardMaterial({
-    color: 0x8a6a44,
+    color: 0xc79a52,
     metalness: 1,
-    roughness: 0.96,
+    roughness: 0.46,
     roughnessMap: brassRough,
     bumpMap: brassBump,
     normalMap: brassNormal,
     normalScale: new THREE.Vector2(0.55, 0.55),
     bumpScale: 0.014,
-    envMapIntensity: 1.85
+    envMapIntensity: 2.35
   });
 
   // Aged brass for the nameplate: a little brighter so the lettering stays clear.

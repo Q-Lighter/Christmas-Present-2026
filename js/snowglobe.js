@@ -139,8 +139,14 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   base.receiveShadow = true;
   baseGroup.add(base);
 
-  // Two aged bronze bands on the turned wood: foot step and shoulder.
-  for (const [radius, tube, y] of [[0.998, 0.017, 0.214], [0.864, 0.014, 0.663]]) {
+  // Four polished brass rings on the turned wood: the foot step, a waist
+  // ring, the shoulder ring and the lip that seats the glass.
+  for (const [radius, tube, y] of [
+    [0.999, 0.017, 0.214],
+    [0.989, 0.011, 0.402],
+    [0.868, 0.014, 0.663],
+    [0.785, 0.013, 0.744]
+  ]) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, mobile ? 64 : 112), mats.brass);
     band.rotation.x = Math.PI / 2;
     band.position.y = y;
@@ -582,12 +588,12 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   group.add(shadowPlane);
 
   const lightPool = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.1, 3.7),
+    new THREE.PlaneGeometry(5.0, 4.6),
     new THREE.MeshBasicMaterial({
       map: mats.textures.glow,
       transparent: true,
-      opacity: 0.07,
-      color: new THREE.Color().setRGB(1.0, 0.6, 0.3),
+      opacity: 0.22,
+      color: new THREE.Color().setRGB(1.0, 0.72, 0.44),
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false
@@ -708,12 +714,12 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     setEngravingReveal(0);
     snow.setStorm(0);
     snow.setBrightness(1.16);
-    lightPool.material.opacity = 0.07;
+    lightPool.material.opacity = 0.18;
   }
 
   function setSceneGlow(amount) {
     sceneGlow = clamp(amount);
-    lightPool.material.opacity = 0.07 + 0.035 * sceneGlow;
+    lightPool.material.opacity = 0.18 + 0.08 * sceneGlow;
   }
 
   function getPlateAnchorWorld(target = new THREE.Vector3()) {
@@ -737,7 +743,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     snow.advance(dt);
     snow.update(time);
     // Soft breathing pool of warm light on the table under the globe.
-    lightPool.material.opacity = (0.07 + 0.035 * sceneGlow) * (0.9 + 0.1 * Math.sin(time * 1.55));
+    lightPool.material.opacity = (0.18 + 0.08 * sceneGlow) * (0.9 + 0.1 * Math.sin(time * 1.55));
     if (sceneHandle && sceneRoot.visible) {
       sceneHandle.update?.(time, dt, reveal);
     }

@@ -34,8 +34,9 @@ const SNOW_MIN = mobile ? 0.6 : 0.55;
 
 const SNOW_CALM = 1.16;
 const SNOW_STORM = 0.34;
-const GLOBE_LIGHT_LOCKED = 1.45;
-const GLOBE_LIGHT_UNLOCKED = 2.35;
+const GLOBE_LIGHT_LOCKED = 10;
+const GLOBE_LIGHT_UNLOCKED = 15;
+const GLOBE_LIGHT_BAKE = 24;
 
 let renderer = null;
 let scene = null;
@@ -418,8 +419,8 @@ function frame(now) {
     snowglobe.snow.setBrightness(SNOW_CALM);
   }
 
-  // Light the cabin: the room behind is baked, but its fire and the live
-  // table candles still flicker.
+  // Light the cabin: the room behind is baked, but the hearth embers still
+  // flicker and the globe light breathes as the main source.
   lights.update(elapsed);
   // The cool globe light breathes gently, so the glass and snow shimmer.
   lights.globe.intensity *= 0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4);
@@ -428,7 +429,7 @@ function frame(now) {
     // The baked hearth is dimmed with the room, so the live flame shimmer is a
     // little stronger to keep the fireplace flicker readable.
     fireOverlay.material.opacity =
-      0.135 + 0.05 * Math.sin(elapsed * 5.6) + 0.025 * Math.sin(elapsed * 11.3 + 1.0);
+      0.2 + 0.07 * Math.sin(elapsed * 5.6) + 0.035 * Math.sin(elapsed * 11.3 + 1.0);
   }
   snowglobe.update(elapsed, dtReal);
   letter3d.update(elapsed);
@@ -602,6 +603,9 @@ async function init() {
     const WIDE_SPAN = 6.4;
     const hiddenForBake = [table.group, snowglobe.group, letter3d.group];
     room.update(0);
+    // Night room: the globe glow lights the cabin in the bake, so the room
+    // visibly catches the globe light and the fire stays a dark ember glow.
+    lights.globe.intensity = GLOBE_LIGHT_BAKE;
     renderer.shadowMap.needsUpdate = true;
     const backdrop = bakeBlurredBackdrop({
       renderer,
@@ -612,7 +616,7 @@ async function init() {
       height: mobile ? 512 : 640,
       radius: mobile ? 1.9 : 2.1,
       passes: 2,
-      dim: 0.74
+      dim: 0.9
     });
     const wideCamera = camera.clone();
     wideCamera.aspect = CONFIG.baseAspect * WIDE_SPAN;
@@ -626,7 +630,7 @@ async function init() {
       height: mobile ? 180 : 240,
       radius: mobile ? 1.35 : 1.5,
       passes: 2,
-      dim: 0.74
+      dim: 0.9
     });
     scene.background = backdrop.texture;
     scene.userData.backdrop = backdrop.target;

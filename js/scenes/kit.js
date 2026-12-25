@@ -7,6 +7,19 @@ import { canvasTexture, fbm, makeCanvas, heightToNormalCanvas } from '../texture
 
 export { TAU, clamp, mulberry32, smoothstep, canvasTexture, makeCanvas, fbm, snowPillowGeometry };
 
+// One reference scale for every globe: a standing adult is 0.40 units tall
+// inside the scene space (the glass is 2.32 units across). People, animals,
+// vehicles, trees and buildings in all scenes are sized against this, with a
+// little artistic licence so every character stays readable at phone size.
+export const REF = {
+  human: 0.40,
+  fish: 0.20,
+  snowman: 0.42,
+  pine: 0.66,
+  shrub: 0.13,
+  door: 0.15
+};
+
 export const rbox = (w, h, d, radius = 0.02, segments = 2) =>
   new RoundedBoxGeometry(w, h, d, segments, Math.min(radius, Math.min(w, h, d) * 0.48));
 

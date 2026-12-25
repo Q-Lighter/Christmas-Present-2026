@@ -286,7 +286,8 @@ export default {
     const fisher = new THREE.Group();
     fisher.position.set(sx, G, sz);
     fisher.rotation.y = -0.415; // forward (+x) aims straight at the hole
-    fisher.scale.setScalar(1.92);
+    // Reference scale: the seated fisherman reads about one adult height.
+    fisher.scale.setScalar(1.05);
     group.add(fisher);
 
     const knitBeanie = createKnitSet('#6e1f25', '#a84545', mobile);
@@ -1129,17 +1130,17 @@ export default {
       const grow = 1 - Math.pow(1 - p, 2.2);
       const fade = Math.pow(1 - p, 1.6);
       splashRing.visible = true;
-      splashRing.scale.setScalar((1 + grow * 2.5) * (0.9 + 0.1 * strength));
+      splashRing.scale.setScalar((0.62 + grow * 1.5) * (0.9 + 0.1 * strength));
       splashRingMat.opacity = 1.0 * fade * strength;
       splashCrown.visible = true;
-      const crownH = 0.6 + 0.85 * Math.sin(Math.min(1, p * 1.15) * Math.PI) * strength;
-      splashCrown.scale.set(0.82 + grow * 1.0, crownH, 0.82 + grow * 1.0);
-      splashCrown.position.y = ICE_Y + 0.1 + crownH * 0.12;
+      const crownH = 0.42 + 0.55 * Math.sin(Math.min(1, p * 1.15) * Math.PI) * strength;
+      splashCrown.scale.set(0.54 + grow * 0.66, crownH, 0.54 + grow * 0.66);
+      splashCrown.position.y = ICE_Y + 0.06 + crownH * 0.08;
       splashCrownMat.opacity = 0.66 * fade * strength;
       if (splashGlow) {
         splashGlow.visible = true;
         splashGlow.material.opacity = 0.78 * fade * strength;
-        splashGlow.scale.set((0.46 + grow * 0.34) * strength, (0.36 + grow * 0.26) * strength, 1);
+        splashGlow.scale.set((0.32 + grow * 0.24) * strength, (0.26 + grow * 0.18) * strength, 1);
       }
       for (const drop of drops) {
         const { angle, radial, vy } = drop.userData;
@@ -1149,7 +1150,7 @@ export default {
           ICE_Y + 0.014 + (vy * p - 1.85 * p * p) * 0.84 * strength,
           HOLE.z + Math.sin(angle) * radial * grow * 0.19 * strength
         );
-        drop.scale.setScalar((1.8 - p * 0.7) * strength);
+        drop.scale.setScalar((1.25 - p * 0.45) * strength);
       }
     }
     function hideSplash() {
@@ -1202,7 +1203,7 @@ export default {
         fish.visible = true;
         fish.position.set(
           HOLE.x + 0.05 * jp,
-          ICE_Y + 0.012 + arc * 0.68,
+          ICE_Y + 0.012 + arc * 0.34,
           HOLE.z + 0.065 * arc
         );
         fish.rotation.set(
@@ -1210,7 +1211,7 @@ export default {
           0.52 * arc - 0.25,
           0.62 + jp * 4.9
         );
-        fish.scale.setScalar(2.5 * Math.max(0.1, pop));
+        fish.scale.setScalar(1.15 * Math.max(0.1, pop));
         if (fishGlow) fishGlow.material.opacity = 0.26 + 0.2 * arc;
       } else {
         fish.visible = false;

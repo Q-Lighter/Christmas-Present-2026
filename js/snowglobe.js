@@ -109,7 +109,7 @@ function clearGroup(object, keepTextures = null) {
   }
 }
 
-export function createSnowglobe({ mats, quality = {}, lights }) {
+export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
   const mobile = Boolean(quality.mobile);
   const group = new THREE.Group();
   group.position.set(...CONFIG.globe.world);
@@ -691,6 +691,11 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     }
     sceneName = name;
     sceneRoot.add(sceneHandle.group);
+    // Compile the new scene's shaders while it is still hidden behind the
+    // snowstorm, so nothing stutters when the scene first appears.
+    if (warmup) {
+      try { warmup(sceneHandle.group); } catch (error) { /* compile is best-effort */ }
+    }
     applyReveal();
   }
 

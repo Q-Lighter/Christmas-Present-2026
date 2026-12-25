@@ -1267,6 +1267,13 @@ export default {
         }
       }
 
+      // Collapse the many tiny fixed pieces on the head and each elbow into
+      // one merged mesh per material, cutting draw calls on phones while
+      // keeping every joint free to move.
+      mergeStaticMeshes(head, { vertexColorSimple: true });
+      mergeStaticMeshes(armL.elbow, { vertexColorSimple: true });
+      mergeStaticMeshes(armR.elbow, { vertexColorSimple: true });
+
       return {
         group: root,
         joints: {

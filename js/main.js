@@ -6,6 +6,7 @@ import { createLighting } from './lighting.js';
 import { createRoom } from './room.js';
 import { createTable } from './table.js';
 import { createSnowglobe } from './snowglobe.js';
+import { loadScene } from './scenes/index.js';
 import { createLetter } from './letter.js';
 import { createUI } from './ui.js';
 import { Pipeline } from './pipeline.js';
@@ -448,6 +449,13 @@ function frame(now) {
     updateHotspots();
     perfStart = now + 3800;
     perfFrames = 0;
+    // Quietly fetch the other scene modules during idle time so unlocking
+    // another globe never waits on the network.
+    window.setTimeout(() => {
+      for (const name of CONFIG.names) {
+        if (name !== state.name) loadScene(name).catch(() => null);
+      }
+    }, 1500);
   }
 
   // Adaptive quality: step resolution down when the frame rate stays low,
@@ -574,9 +582,12 @@ async function init() {
     table = createTable({ mats, quality, lights });
     scene.add(table.group);
 
-    snowglobe = createSnowglobe({ mats, quality, lights });
+    // Compile newly unlocked scene shaders while the storm still hides them.
+    const warmupScene = () => {
+      try { renderer.compile(scene, camera); } catch (error) { /* best-effort */ }
+    };
+    snowglobe = createSnowglobe({ mats, quality, lights, warmup: warmupScene });
     scene.add(snowglobe.group);
-    window.__dbg = { snowglobe, scene, camera, lights, mats, quality };
 
     letter3d = createLetter({ mats, quality });
     scene.add(letter3d.group);
@@ -710,6 +721,17 @@ async function init() {
     };
     watchPixelRatio();
     window.setTimeout(queueResize, 350);
+
+    // Pre-compile every live shader (scene, glass, snow, table, letter and
+    // the post passes) behind the loader, then draw one warm-up frame. The
+    // first visible frame never waits on compilation and never flashes black.
+    try {
+      if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+      else renderer.compile(scene, camera);
+    } catch (error) { /* best-effort */ }
+    try {
+      pipeline.render(0.016, 0);
+    } catch (error) { /* best-effort */ }
 
     lastFrame = performance.now();
     requestAnimationFrame(frame);

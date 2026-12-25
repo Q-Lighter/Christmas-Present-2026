@@ -1187,7 +1187,7 @@ export function createSnowBasin({
   }
   const lastRow = eSteps * eRow;
   for (let s = 0; s < segs; s++) {
-    const s1 = s + 1;
+    const s1 = (s + 1) % segs;
     eIdx.push(capCentre, capStart + s, capStart + s1);
     eIdx.push(lastRow + s, capStart + s, capStart + s1, lastRow + s, capStart + s1, lastRow + s1);
   }

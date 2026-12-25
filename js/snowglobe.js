@@ -638,6 +638,9 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
   let pendingReveal = 0;
   let loadToken = 0;
   let sceneGlow = 0;
+  // Room-darkness request of the scene on show. It is only changed when a new
+  // scene is built, so the dark fade holds steady while a swap swirl starts.
+  let darknessValue = 0;
 
   function clearScene() {
     loadToken++;
@@ -690,6 +693,7 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
       return;
     }
     sceneName = name;
+    darknessValue = sceneHandle.darkness || 0;
     sceneRoot.add(sceneHandle.group);
     // Compile the new scene's shaders while it is still hidden behind the
     // snowstorm, so nothing stutters when the scene first appears.
@@ -721,6 +725,7 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
     clearScene();
     pendingReveal = 0;
     sceneGlow = 0;
+    darknessValue = 0;
     setEngraving(null);
     setEngravingReveal(0);
     snow.setStorm(0);
@@ -755,7 +760,7 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
     snow.update(time);
     // Soft breathing pool of warm light on the table under the globe. Scenes
     // that ask for a near-black room (darkness: 1) spill a stronger pool.
-    const darkBoost = 1 + 1.7 * (sceneHandle?.darkness || 0);
+    const darkBoost = 1 + 1.7 * darknessValue;
     lightPool.material.opacity = (0.18 + 0.08 * sceneGlow) * darkBoost * (0.9 + 0.1 * Math.sin(time * 1.55));
     if (sceneHandle && sceneRoot.visible) {
       sceneHandle.update?.(time, dt, reveal);
@@ -773,7 +778,7 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
     get centerWorld() { return CENTER.clone(); },
     get sceneName() { return sceneName; },
     get reveal() { return reveal; },
-    get darkness() { return sceneHandle?.darkness || 0; },
+    get darkness() { return darknessValue; },
     prepareScene,
     clearScene,
     setSceneReveal,

@@ -69,7 +69,9 @@ let letterFill = null;
 const state = {
   mode: 'locked', // locked | unlocking | unlocked
   overlay: null, // null | unlock | letter
-  name: null,
+  name: null, // the person whose globe is unlocked (also owns the letter)
+  view: 'personal', // personal | '2026' (the extra globe swapped in by nameplate)
+  swapTo: null, // target view while the snow swirl swaps globes
   t: 0,
   speed: prefersReducedMotion ? 2.0 : 1.0,
   letterShown: false
@@ -147,8 +149,34 @@ const ui = createUI({
 /* ---------------- Unlock flow ---------------- */
 
 function onNameplateTap() {
-  if (state.mode !== 'locked' || state.overlay) return;
-  ui.openUnlock();
+  if (state.overlay) return;
+  if (state.mode === 'locked') {
+    ui.openUnlock();
+    return;
+  }
+  if (state.mode === 'unlocked') startSwap();
+}
+
+/** Tap the nameplate once unlocked: swap the personal globe for 2026, or back. */
+function startSwap() {
+  if (state.mode !== 'unlocked' || !state.name) return;
+  const target = state.view === '2026' ? 'personal' : '2026';
+  const sceneName = target === '2026' ? '2026' : state.name;
+  state.mode = 'unlocking';
+  state.swapTo = target;
+  state.t = 0;
+
+  ui.setHint('', { visible: false });
+  snowglobe.prepareScene(sceneName);
+  snowglobe.setEngraving(sceneName);
+  snowglobe.setEngravingReveal(0);
+  snowglobe.setSceneGlow(0);
+  snowglobe.setSceneReveal(0);
+  snowglobe.snow.setStorm(0);
+  snowglobe.snow.setBrightness(SNOW_CALM);
+  globeLevel = GLOBE_LIGHT_LOCKED;
+  lights.globe.intensity = globeLevel;
+  updateHotspots();
 }
 
 function handleUnlockSubmit(raw) {
@@ -165,6 +193,8 @@ function handleUnlockSubmit(raw) {
 function beginUnlock(name) {
   state.mode = 'unlocking';
   state.name = name;
+  state.view = 'personal';
+  state.swapTo = null;
   state.t = 0;
   state.letterShown = false;
 
@@ -183,6 +213,9 @@ function beginUnlock(name) {
 }
 
 function finishUnlock() {
+  const swapping = state.swapTo !== null;
+  if (swapping) state.view = state.swapTo;
+  state.swapTo = null;
   state.mode = 'unlocked';
   state.overlay = null;
   snowglobe.snow.setStorm(0);
@@ -201,6 +234,8 @@ function enterUnlockedInstant(name) {
   state.mode = 'unlocked';
   state.overlay = null;
   state.name = name;
+  state.view = 'personal';
+  state.swapTo = null;
   state.letterShown = true;
 
   snowglobe.prepareScene(name);
@@ -246,10 +281,13 @@ function updateUnlocking(dt) {
   lights.globe.intensity =
     GLOBE_LIGHT_LOCKED + (GLOBE_LIGHT_UNLOCKED - GLOBE_LIGHT_LOCKED) * easeOutCubic(clamp01(t / 3.7));
 
-  // The sealed letter pops into place beside the globe.
-  const letterP = clamp01((t - 3.85) / 0.9);
-  letter3d.setReveal(letterP);
-  if (letterP > 0.6) state.letterShown = true;
+  // The sealed letter pops into place beside the globe on first unlock only.
+  // When swapping globes it stays where it is: it always belongs to the person.
+  if (state.swapTo === null) {
+    const letterP = clamp01((t - 3.85) / 0.9);
+    letter3d.setReveal(letterP);
+    if (letterP > 0.6) state.letterShown = true;
+  }
 
   if (t >= 4.82) finishUnlock();
 }
@@ -315,8 +353,10 @@ function updateHotspots() {
   scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
 
-  // Nameplate: only while locked and no overlay is covering the stage.
-  const plateEnabled = state.mode === 'locked' && state.overlay === null;
+  // Nameplate: starts the unlock while locked; once unlocked it swaps the
+  // personal globe for 2026 and back. Hidden while an overlay is open or
+  // while the snow swirl is running.
+  const plateEnabled = (state.mode === 'locked' || state.mode === 'unlocked') && state.overlay === null;
   ui.setHotspotEnabled(ui.nameplateHit, plateEnabled);
   if (plateEnabled) {
     const rect = rectFromWorld(
@@ -435,20 +475,20 @@ function frame(now) {
   // Everything blends smoothly so the change never pops.
   {
     const darkTarget = snowglobe.darkness;
-    darkMix += (darkTarget - darkMix) * Math.min(1, dtReal * 2.2);
-    const roomDim = 1 - 0.76 * darkMix;
+    darkMix += (darkTarget - darkMix) * Math.min(1, dtReal * 2.0);
+    const roomDim = 1 - 0.93 * darkMix;
     lights.key.intensity = lights.bases.key * roomDim;
     lights.dawn.intensity = lights.bases.dawn * roomDim;
     lights.hemi.intensity = 0.09 * roomDim;
     lights.fire.intensity *= roomDim;
     lights.mantel.intensity *= roomDim;
-    if (letterFill) letterFill.intensity = 2.6 * darkMix;
-    const bgDim = 1 - 0.86 * darkMix;
+    if (letterFill) letterFill.intensity = 2.8 * darkMix;
+    const bgDim = 1 - 0.96 * darkMix;
     scene.backgroundIntensity = bgDim;
     pipeline.setWideDim(bgDim);
     // The globe light breathes gently, so the glass and snow shimmer.
     lights.globe.intensity =
-      globeLevel * (1 - 0.78 * darkMix) * (0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4));
+      globeLevel * (1 - 0.74 * darkMix) * (0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4));
   }
 
   table.update(elapsed);
@@ -481,6 +521,8 @@ function frame(now) {
       for (const name of CONFIG.names) {
         if (name !== state.name) loadScene(name).catch(() => null);
       }
+      // The 2026 globe is swapped in from the nameplate, so fetch it too.
+      loadScene('2026').catch(() => null);
     }, 1500);
   }
 

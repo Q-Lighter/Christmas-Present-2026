@@ -3,7 +3,7 @@ import { TAU, mulberry32 } from '../utils/math.js';
 import { mergeStaticMeshes } from '../utils/merge.js';
 import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
-  createBoughTexture, createKnitSet, createMasonryTexture, createSnowBasin,
+  createBoughTexture, createKnitSet, createMasonrySet, createRoofTileSet, createSnowBasin,
   createDetailedPine, createFractalTree, createFrostShrub, createTwigTexture,
   tubeAlong, resetMaterialCache
 } from './kit.js';
@@ -80,9 +80,8 @@ function makeWindowTexture(mobile) {
  * Globe Four — Mum. A cosy English country cottage in a snowy globe,
  * dressed in classic Ralph Lauren Christmas style: warm white fairy
  * lights only, evergreens, red and tartan accents, glowing lamplit
- * windows. Three black silhouettes walk past the windows at true relative
- * heights (woman 5'3", young man 5'11", teenage boy 5'9"), and a snowman
- * in the garden looks up at the viewer and waves.
+ * windows with no figures in them, and a snowman in the garden that looks
+ * up at the viewer and waves.
  * ===================================================================== */
 
 export default {
@@ -112,17 +111,43 @@ export default {
     snowGroundMat.bumpMap.repeat.set(6, 6);
     snowGroundMat.normalMap.repeat.set(6, 6);
 
+    // Walls and roof carry relief maps: each stone and brick is raised with
+    // recessed mortar, and the roof is laid in overlapping tile courses.
+    const stoneSet = createMasonrySet({
+      w: mobile ? 96 : 128, h: mobile ? 96 : 128, base: '#c2a37e', mortar: '#7d6a54',
+      kind: 'stone', seed: 14, bumpStrength: 3.4
+    });
     const stoneWall = std(0xffffff, {
-      map: createMasonryTexture({ w: 128, h: 128, base: '#c2a37e', mortar: '#7d6a54', kind: 'stone', seed: 14 }),
+      map: stoneSet.map,
+      bumpMap: stoneSet.bumpMap,
+      normalMap: stoneSet.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      bumpScale: 0.02,
       roughness: 0.92,
       envMapIntensity: 0.32
     });
+    const brickSet = createMasonrySet({
+      w: 96, h: 96, base: '#8f4638', mortar: '#bda98f', kind: 'brick', seed: 8, bumpStrength: 3.4
+    });
     const brickMat = std(0xffffff, {
-      map: createMasonryTexture({ w: 96, h: 96, base: '#8f4638', mortar: '#bda98f', kind: 'brick', seed: 8 }),
+      map: brickSet.map,
+      bumpMap: brickSet.bumpMap,
+      normalMap: brickSet.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      bumpScale: 0.02,
       roughness: 0.9,
       envMapIntensity: 0.35
     });
-    const roofMat = std(0x45332d, { roughness: 0.86, envMapIntensity: 0.32 });
+    const tileSet = createRoofTileSet({ w: 128, h: 128, base: '#5c4237', dark: '#2a1d18', rows: 8, cols: 8, seed: 5 });
+    const roofMat = std(0xffffff, {
+      map: tileSet.map,
+      bumpMap: tileSet.bumpMap,
+      normalMap: tileSet.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      bumpScale: 0.02,
+      roughness: 0.86,
+      envMapIntensity: 0.4
+    });
     const timberMat = std(0x3a271a, { roughness: 0.78, envMapIntensity: 0.38 });
     const frameMat = std(0x4c3725, { roughness: 0.8, envMapIntensity: 0.4 });
     const doorRed = std(0x8f1f24, { roughness: 0.5, envMapIntensity: 0.65 });
@@ -171,9 +196,6 @@ export default {
     const snowmanTwig = std(0x4c3322, { roughness: 0.92 });
     const snowmanHat = std(0x211b19, { roughness: 0.8 });
     const cheekMat = std(0xe59a8a, { roughness: 0.85 });
-    // Pure black silhouettes, unaffected by light, so they read as figures
-    // against the glowing windows.
-    const silMat = new THREE.MeshBasicMaterial({ color: 0x08080a, toneMapped: false });
 
     // Fairy light and halo points are collected here and emitted as Points.
     const bulbPositions = [];
@@ -226,7 +248,6 @@ export default {
     // Facade-relative radius: the cottage parts were first built around a
     // facade at radius 0.8, so F() moves them onto the new, closer facade.
     const F = (v) => RF + (v - 0.8);
-    const COT_SCALE = 0.125; // 1 metre = 0.125 globe units (door 2 m = 0.25)
     const gx = Math.sin(COT.angle) * RF;
     const gz = Math.cos(COT.angle) * RF;
     const baseY = groundAt(gx, gz) - 0.045;
@@ -385,24 +406,31 @@ export default {
       cot.add(mesh);
       return mesh;
     };
+    // Tiled roof slopes; snow lies thick along the upper half and in patches
+    // lower down, so the tile courses show through.
     slope(eaveF, ridge, true, roofMat);
     slope(eaveB, ridge, false, roofMat);
-    slope({ r: eaveF.r - 0.005, y: eaveF.y + 0.03 }, { r: ridge.r, y: ridge.y + 0.036 }, true, snowPlain);
+    const snowEdgeF = { r: eaveF.r + (ridge.r - eaveF.r) * 0.46, y: eaveF.y + (ridge.y - eaveF.y) * 0.46 };
+    slope({ r: snowEdgeF.r, y: snowEdgeF.y + 0.028 }, { r: ridge.r, y: ridge.y + 0.036 }, true, snowPlain);
     slope({ r: eaveB.r + 0.003, y: eaveB.y + 0.03 }, { r: ridge.r, y: ridge.y + 0.036 }, false, snowPlain);
 
-    // Thick snow roll along the ridge.
+    // Thick snow roll along the ridge, and a soft roll where the snow sheet ends.
     const ridgePts = [];
+    const snowEdgePts = [];
     for (let i = 0; i <= 8; i++) {
-      ridgePts.push(rAt(-halfArc - 0.005 + (i / 8) * (COT.arc + 0.01), ridge.r, ridge.y + 0.042));
+      const a = -halfArc - 0.005 + (i / 8) * (COT.arc + 0.01);
+      ridgePts.push(rAt(a, ridge.r, ridge.y + 0.042));
+      snowEdgePts.push(rAt(a, snowEdgeF.r, snowEdgeF.y + 0.03));
     }
     cot.add(tubeAlong(ridgePts, mobile ? 0.026 : 0.03, snowPlain, mobile ? 10 : 16, 6));
+    cot.add(tubeAlong(snowEdgePts, mobile ? 0.014 : 0.017, snowPlain, mobile ? 10 : 16, 5));
 
-    // Soft snow lumps resting on the front roof slope.
-    for (const [a, rF] of [[-0.26, 0.3], [-0.04, 0.5], [0.2, 0.34]]) {
+    // Soft snow patches resting on the lower tiles.
+    for (const [a, rF, sx] of [[-0.3, 0.24, 1.3], [-0.1, 0.38, 1.0], [0.12, 0.26, 1.4], [0.28, 0.36, 1.1]]) {
       const rr = eaveF.r + (ridge.r - eaveF.r) * rF;
-      const yy = eaveF.y + (ridge.y - eaveF.y) * rF + 0.048;
-      const lump = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 6), snowPlain);
-      lump.scale.set(1.5, 0.42, 0.8);
+      const yy = eaveF.y + (ridge.y - eaveF.y) * rF + 0.032;
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 6), snowPlain);
+      lump.scale.set(sx, 0.34, 0.7);
       lump.position.copy(rAt(a, rr, yy));
       lump.rotation.y = a;
       cot.add(lump);
@@ -415,6 +443,27 @@ export default {
       }),
       timberMat
     ));
+    // Half-round gutter along the front eave with downpipes at both gable ends.
+    {
+      const gPts = [];
+      const n = mobile ? 8 : 14;
+      for (let i = 0; i <= n; i++) {
+        const a = -halfArc - 0.006 + (i / n) * (COT.arc + 0.012);
+        gPts.push(rAt(a, eaveF.r + 0.014, COT.wallTop - 0.004));
+      }
+      cot.add(tubeAlong(gPts, 0.013, ironMat, mobile ? 12 : 20, 6));
+      for (const side of [-1, 1]) {
+        const a = side * (halfArc - 0.035);
+        const gr = eaveF.r + 0.014;
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, COT.wallTop - 0.075, 7), ironMat);
+        pipe.position.set(Math.sin(a) * gr, COT.wallTop * 0.5 - 0.045, Math.cos(a) * gr);
+        cot.add(pipe);
+        const shoe = new THREE.Mesh(rbox(0.022, 0.02, 0.03, 0.004, 1), ironMat);
+        shoe.position.set(Math.sin(a) * (gr + 0.012), COT.wallTop - 0.1, Math.cos(a) * (gr + 0.012));
+        shoe.rotation.y = a;
+        cot.add(shoe);
+      }
+    }
 
     // Brick chimney on the ridge, with a cap and snow.
     {
@@ -429,11 +478,24 @@ export default {
       cap.position.copy(rAt(aC, rC, yC + 0.172));
       cap.rotation.y = aC;
       cot.add(cap);
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.045, 10), brickMat);
-      pot.position.copy(rAt(aC, rC, yC + 0.2));
-      cot.add(pot);
-      const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), snowPlain);
-      capSnow.scale.set(1.0, 0.42, 0.7);
+      // Two clay chimney pots side by side, with a stone mid-band and snow.
+      for (const off of [-0.018, 0.018]) {
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.05, 10), brickMat);
+        pot.position.copy(rAt(aC, rC, yC + 0.2));
+        pot.position.x += Math.cos(aC) * off;
+        pot.position.z -= Math.sin(aC) * off;
+        cot.add(pot);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.014, 0.008, 10), ironMat);
+        rim.position.copy(pot.position);
+        rim.position.y += 0.027;
+        cot.add(rim);
+      }
+      const band = new THREE.Mesh(rbox(0.068, 0.016, 0.068, 0.006, 1), stoneWall);
+      band.position.copy(rAt(aC, rC, yC + 0.146));
+      band.rotation.y = aC;
+      cot.add(band);
+      const capSnow = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), snowPlain);
+      capSnow.scale.set(1.05, 0.42, 0.78);
       capSnow.position.copy(rAt(aC, rC, yC + 0.19));
       capSnow.rotation.y = aC;
       cot.add(capSnow);
@@ -1004,79 +1066,6 @@ export default {
       waveArm.rotation.x = 0.1;
     }
 
-    /* ---------------- Silhouettes walking past the lit windows ---------------- */
-
-    // Each silhouette is a little black paper-cut person built to an exact
-    // height H (in globe units): feet at y = 0, top of the hat at y = H.
-    function makeSilhouette(H) {
-      const root = new THREE.Group();
-
-      // Body (head, hat, coat, arms) merged into one black mesh.
-      const body = new THREE.Group();
-      const addBody = (mesh) => { body.add(mesh); return mesh; };
-      // Coat: flared winter coat from hip to shoulders.
-      const coat = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.078 * H, 0.108 * H, 0.385 * H, mobile ? 8 : 12), silMat));
-      coat.position.y = 0.6725 * H;
-      const shoulders = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.082 * H, mobile ? 8 : 12, mobile ? 6 : 8), silMat));
-      shoulders.scale.set(1.0, 0.82, 0.82);
-      shoulders.position.y = 0.845 * H;
-      // Neck and head with a winter beanie dome (top of dome = H).
-      const neck = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.034 * H, 0.04 * H, 0.04 * H, 8), silMat));
-      neck.position.y = 0.862 * H;
-      const head = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.066 * H, mobile ? 8 : 12, mobile ? 6 : 8), silMat));
-      head.scale.set(1, 1.04, 1);
-      head.position.y = 0.918 * H;
-      const beanie = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.0685 * H, mobile ? 8 : 12, mobile ? 6 : 8), silMat));
-      beanie.position.y = 0.9315 * H;
-      // Arms hanging by the sides.
-      for (const s of [-1, 1]) {
-        addBody(limb(new THREE.Vector3(s * 0.074 * H, 0.805 * H, 0), new THREE.Vector3(s * 0.102 * H, 0.51 * H, 0.01 * H), 0.03 * H, silMat, mobile ? 5 : 7, 0.026 * H));
-        const hand = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.029 * H, 6, 5), silMat));
-        hand.position.set(s * 0.103 * H, 0.495 * H, 0.012 * H);
-      }
-      mergeStaticMeshes(body);
-      const bodyMesh = body.children[0];
-      bodyMesh.position.y = 0;
-      root.add(bodyMesh);
-
-      // Two legs, each merged and hinged at the hip so they can swing.
-      const legPivots = [];
-      for (const s of [-1, 1]) {
-        const pivot = new THREE.Group();
-        pivot.position.set(s * 0.05 * H, 0.48 * H, 0);
-        const legGroup = new THREE.Group();
-        pivot.add(legGroup);
-        legGroup.add(limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.435 * H, 0), 0.04 * H, silMat, mobile ? 5 : 7, 0.031 * H));
-        const boot = new THREE.Mesh(rbox(0.064 * H, 0.046 * H, 0.105 * H, 0.012 * H, 2), silMat);
-        boot.position.set(0, -0.457 * H, 0.024 * H);
-        legGroup.add(boot);
-        mergeStaticMeshes(legGroup);
-        const legMesh = legGroup.children[0];
-        legMesh.position.y = 0;
-        pivot.add(legMesh);
-        root.add(pivot);
-        legPivots.push(pivot);
-      }
-      return { root, legL: legPivots[0], legR: legPivots[1] };
-    }
-
-    // True relative heights at 1 m = 0.125 globe units:
-    // woman 5'3" = 1.60 m -> 0.200, teenage boy 5'9" = 1.75 m -> 0.21875,
-    // young man 5'11" = 1.80 m -> 0.225.
-    const walkerSpecs = [
-      // Woman crosses the two left windows; man and teenage boy the right pair.
-      { label: 'woman', H: 1.6 * COT_SCALE, midU: 0.215, ampU: 0.16, speed: 0.5, phase: 0.4, rW: RF - 0.03 },
-      { label: 'man', H: 1.8 * COT_SCALE, midU: 0.785, ampU: 0.16, speed: 0.42, phase: 1.3, rW: RF - 0.035 },
-      { label: 'teen', H: 1.75 * COT_SCALE, midU: 0.785, ampU: 0.16, speed: 0.47, phase: 3.9, rW: RF - 0.024 }
-    ];
-    const walkers = [];
-    const feetY = baseY + WIN.bottom + 0.004;
-    for (const spec of walkerSpecs) {
-      const sil = makeSilhouette(spec.H);
-      group.add(sil.root);
-      walkers.push({ ...spec, ...sil, legPhase: spec.phase * 2.2 });
-    }
-
     /* ---------------- Fairy light points (all warm white) ---------------- */
 
     if (bulbPositions.length) {
@@ -1125,28 +1114,11 @@ export default {
       waveArm.rotation.z = 0.82 + 0.36 * Math.sin(time * 3.4);
       waveArm.rotation.x = 0.1 + 0.06 * Math.sin(time * 1.7);
 
-      // Silhouettes walk back and forth across the lit windows. Legs swing,
-      // bodies bob a little, and each turns to face the way it is going.
-      for (const w of walkers) {
-        const ph = time * w.speed + w.phase;
-        const u = w.midU + w.ampU * Math.sin(ph);
-        const dir = Math.cos(ph) >= 0 ? 1 : -1;
-        const a = COT.angle + aOfU(Math.min(1, Math.max(0, u)));
-        const x = Math.sin(a) * w.rW;
-        const z = Math.cos(a) * w.rW;
-        const legPhase = time * 7.8 * w.speed + w.phase * 2.0;
-        const swing = Math.abs(Math.sin(legPhase));
-        w.root.position.set(x, feetY + swing * 0.0035, z);
-        w.root.rotation.y = Math.atan2(dir * Math.cos(a), -dir * Math.sin(a));
-        w.root.rotation.z = 0.02 * Math.sin(legPhase);
-        w.legL.rotation.x = 0.42 * Math.sin(legPhase);
-        w.legR.rotation.x = -0.42 * Math.sin(legPhase);
-      }
     }
 
     /* ---------------- Merge static meshes ---------------- */
 
-    const dynamic = new Set([waveArm, ...walkers.map((w) => w.root)]);
+    const dynamic = new Set([waveArm]);
     mergeStaticMeshes(group, {
       vertexColorSimple: true,
       skip: (mesh) => {

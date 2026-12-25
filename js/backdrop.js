@@ -17,6 +17,7 @@ const BLUR_FRAG = /* glsl */`
   uniform vec2 uDirection;
   uniform vec2 uTexel;
   uniform float uRadius;
+  uniform float uDim;
 
   void main() {
     vec3 sum = vec3(0.0);
@@ -29,7 +30,8 @@ const BLUR_FRAG = /* glsl */`
       sum += texture2D(tDiffuse, clamp(vUv + offset, 0.0, 1.0)).rgb * weight;
       total += weight;
     }
-    gl_FragColor = vec4(sum / total, 1.0);
+    // Dim the baked room so the lit globes stand out against it.
+    gl_FragColor = vec4((sum / total) * uDim, 1.0);
   }
 `;
 
@@ -61,6 +63,7 @@ export function bakeBlurredBackdrop({
   height = 640,
   radius = 2.2,
   passes = 2,
+  dim = 1,
   clearColor = 0x080504
 }) {
   const previousTarget = renderer.getRenderTarget();
@@ -93,7 +96,8 @@ export function bakeBlurredBackdrop({
       tDiffuse: { value: null },
       uDirection: { value: new THREE.Vector2(1, 0) },
       uTexel: { value: new THREE.Vector2(1 / width, 1 / height) },
-      uRadius: { value: radius }
+      uRadius: { value: radius },
+      uDim: { value: dim }
     },
     depthTest: false,
     depthWrite: false,

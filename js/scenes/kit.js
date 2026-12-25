@@ -135,9 +135,9 @@ export function createBoughTexture(mobile = false, variant = 0) {
   ctx.clearRect(0, 0, S, S);
   ctx.lineCap = 'round';
 
-  const greens = ['#123326', '#194232', '#21513b', '#2d6347', '#3c7754'];
-  const greensLight = ['#2c5d43', '#3a7352', '#4b8863', '#65a078'];
-  const snowAlpha = variant === 0 ? 0.82 : 0.95;
+  const greens = ['#143a2a', '#1b4735', '#24573f', '#31694b', '#42805a'];
+  const greensLight = ['#347053', '#458562', '#59a078', '#76b68c'];
+  const snowAlpha = variant === 0 ? 0.9 : 1.0;
 
   const needleFan = (x0, y0, x1, y1, width, frosted = 1) => {
     // Twig
@@ -153,31 +153,31 @@ export function createBoughTexture(mobile = false, variant = 0) {
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const steps = Math.max(5, Math.round(len / 2.6));
+    const steps = Math.max(6, Math.round(len / 2.1));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const bx = x0 + dx * t;
       const by = y0 + dy * t;
       for (const side of [-1, 1]) {
-        if (rnd() < 0.13) continue;
-        const spread = (0.62 + rnd() * 0.75) * (1 - 0.35 * t);
-        const nlen = (S * 0.055 + rnd() * S * 0.045) * (0.7 + 0.4 * (1 - t)) * frosted;
-        const nx2 = nx * side * spread + (dx / len) * 0.62;
-        const ny2 = ny * side * spread + (dy / len) * 0.62;
+        if (rnd() < 0.05) continue;
+        const spread = (0.72 + rnd() * 0.9) * (1 - 0.32 * t);
+        const nlen = (S * 0.068 + rnd() * S * 0.052) * (0.72 + 0.4 * (1 - t)) * frosted;
+        const nx2 = nx * side * spread + (dx / len) * 0.6;
+        const ny2 = ny * side * spread + (dy / len) * 0.6;
         const n2 = Math.hypot(nx2, ny2) || 1;
         const ex = bx + (nx2 / n2) * nlen;
         const ey = by + (ny2 / n2) * nlen;
-        ctx.strokeStyle = rnd() < 0.24 ? greensLight[Math.floor(rnd() * greensLight.length)] : greens[Math.floor(rnd() * greens.length)];
-        ctx.lineWidth = 0.75 + rnd() * 0.8;
+        ctx.strokeStyle = rnd() < 0.26 ? greensLight[Math.floor(rnd() * greensLight.length)] : greens[Math.floor(rnd() * greens.length)];
+        ctx.lineWidth = 0.85 + rnd() * 0.9;
         ctx.beginPath();
         ctx.moveTo(bx, by);
         ctx.lineTo(ex, ey);
         ctx.stroke();
 
         // Snow gathers on the upper side of each branch.
-        if (side < 0 && rnd() < 0.5 * snowAlpha) {
-          ctx.strokeStyle = `rgba(238, 246, 255, ${0.45 + rnd() * 0.5})`;
-          ctx.lineWidth = 1.4 + rnd() * 1.8;
+        if (side < 0 && rnd() < 0.62 * snowAlpha) {
+          ctx.strokeStyle = `rgba(240, 247, 255, ${0.5 + rnd() * 0.48})`;
+          ctx.lineWidth = 1.6 + rnd() * 2.0;
           ctx.beginPath();
           ctx.moveTo(bx + nx * -side * 1.2, by + ny * -side * 1.2);
           ctx.lineTo(ex + nx * -side * 1.4, ey + ny * -side * 1.4);
@@ -191,10 +191,10 @@ export function createBoughTexture(mobile = false, variant = 0) {
   const baseX = S * 0.5;
   const baseY = S * 0.98;
   const stemPts = [];
-  const sides = 5;
+  const sides = 6;
   for (let i = 0; i < sides; i++) {
     const t = i / (sides - 1);
-    const y = baseY - S * (0.16 + t * 0.68);
+    const y = baseY - S * (0.13 + t * 0.72);
     const x = baseX + Math.sin(t * 2.2 + variant) * S * 0.025;
     stemPts.push([x, y, t]);
   }
@@ -206,30 +206,33 @@ export function createBoughTexture(mobile = false, variant = 0) {
   ctx.stroke();
 
   stemPts.forEach(([x, y, t], i) => {
-    const spread = S * (0.38 - 0.20 * t);
-    const dir = i % 2 ? 1 : -1;
+    const spread = S * (0.45 - 0.21 * t);
     for (const side of [-1, 1]) {
-      const endX = x + side * spread * (0.72 + rnd() * 0.35);
-      const endY = y - S * (0.10 + rnd() * 0.14);
-      needleFan(x, y, endX, endY, 2.2 + (1 - t) * 2.0, 1);
-      // A secondary twig on the lower branches.
-      if (i < sides - 2 && rnd() < 0.85) {
-        needleFan(
-          (x + endX) * 0.5, (y + endY) * 0.5,
-          endX + side * S * 0.05, endY - S * 0.12,
-          1.7, 0.9
-        );
+      const endX = x + side * spread * (0.78 + rnd() * 0.3);
+      const endY = y - S * (0.10 + rnd() * 0.15);
+      needleFan(x, y, endX, endY, 2.3 + (1 - t) * 2.1, 1);
+      // Secondary and tertiary twigs fill the interior so the fan is dense.
+      if (i < sides - 1) {
+        const mx = (x + endX) * 0.5;
+        const my = (y + endY) * 0.5;
+        needleFan(mx, my, endX + side * S * 0.06, endY - S * (0.11 + rnd() * 0.04), 1.8, 0.95);
+        needleFan((x + mx) * 0.5, (y + my) * 0.5, mx + side * S * 0.02, my - S * 0.1, 1.6, 0.9);
       }
     }
   });
+  // Extra skirt boughs low down, so the base of the card has no see-through gaps.
+  for (const side of [-1, 1]) {
+    needleFan(baseX, baseY, baseX + side * S * 0.4, baseY - S * 0.26, 3.0, 1);
+    needleFan(baseX, baseY - S * 0.12, baseX + side * S * 0.3, baseY - S * 0.4, 2.4, 0.95);
+  }
   // Tip tuft.
-  needleFan(stemPts[stemPts.length - 1][0], stemPts[stemPts.length - 1][1], baseX + S * 0.01, S * 0.04, 2, 1);
+  needleFan(stemPts[stemPts.length - 1][0], stemPts[stemPts.length - 1][1], baseX + S * 0.01, S * 0.04, 2.2, 1);
 
   // Snow clumps resting on the fan.
-  for (let i = 0; i < 7; i++) {
-    const x = S * (0.22 + rnd() * 0.56);
-    const y = S * (0.22 + rnd() * 0.5);
-    const r = S * (0.014 + rnd() * 0.024);
+  for (let i = 0; i < 12; i++) {
+    const x = S * (0.2 + rnd() * 0.6);
+    const y = S * (0.2 + rnd() * 0.54);
+    const r = S * (0.016 + rnd() * 0.026);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
     g.addColorStop(0, 'rgba(250, 253, 255, 0.95)');
     g.addColorStop(0.6, 'rgba(225, 239, 252, 0.55)');
@@ -364,15 +367,14 @@ export function createTwigTexture(mobile = false, seed = 1) {
     }
   };
 
-  for (let i = 0; i < 7; i++) {
-    const bx = S * (0.5 + (rnd() - 0.5) * 0.16);
+  for (let i = 0; i < 11; i++) {
+    const bx = S * (0.5 + (rnd() - 0.5) * 0.24);
     const by = S * 0.98;
-    const tx = S * (0.16 + rnd() * 0.68);
-    const ty = S * (0.16 + rnd() * 0.42);
-    twig(bx, by, tx, ty, 2.1 + rnd() * 1.5);
-    if (rnd() < 0.85) {
-      twig(tx, ty, tx + (rnd() - 0.5) * S * 0.22, ty - S * (0.08 + rnd() * 0.12), 1.2);
-    }
+    const tx = S * (0.12 + rnd() * 0.76);
+    const ty = S * (0.12 + rnd() * 0.46);
+    twig(bx, by, tx, ty, 2.3 + rnd() * 1.6);
+    twig(tx, ty, tx + (rnd() - 0.5) * S * 0.26, ty - S * (0.08 + rnd() * 0.14), 1.3);
+    twig((bx + tx) * 0.5, (by + ty) * 0.5, tx + (rnd() - 0.5) * S * 0.3, ty + S * 0.06, 1.1);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -439,22 +441,33 @@ export function createKnitSet(baseHex = '#6e1f25', accentHex = '#a13c3d', mobile
   };
 }
 
-/** Painted plank / wood texture. */
+/** Painted plank / wood texture with matching bump and normal maps. */
 export function createPaintedWoodSet({
   w = 128, h = 128, base = '#6b4326', dark = '#3d2616', planks = 5, horizontal = true, seed = 3
 } = {}) {
   const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext('2d');
+  const bump = makeCanvas(w, h);
+  const bctx = bump.getContext('2d');
   const rnd = mulberry32(seed * 131 + 7);
   ctx.fillStyle = dark;
   ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#343434';
+  bctx.fillRect(0, 0, w, h);
   const size = (horizontal ? h : w) / planks;
   for (let i = 0; i < planks; i++) {
     const tone = 0.82 + rnd() * 0.32;
     ctx.fillStyle = shadeHex(base, tone);
-    if (horizontal) ctx.fillRect(0, i * size + 1, w, size - 2);
-    else ctx.fillRect(i * size + 1, 0, size - 2, h);
-    // Grain streaks.
+    const bTone = 168 + Math.floor(rnd() * 54);
+    bctx.fillStyle = `rgb(${bTone}, ${bTone}, ${bTone})`;
+    if (horizontal) {
+      ctx.fillRect(0, i * size + 1, w, size - 2);
+      bctx.fillRect(0, i * size + 2.2, w, size - 4.4);
+    } else {
+      ctx.fillRect(i * size + 1, 0, size - 2, h);
+      bctx.fillRect(i * size + 2.2, 0, size - 4.4, h);
+    }
+    // Grain streaks in colour and shallow grooves in the bump map.
     for (let k = 0; k < 14; k++) {
       const a = 0.05 + rnd() * 0.13;
       ctx.strokeStyle = rnd() < 0.5 ? `rgba(20, 10, 4, ${a})` : `rgba(255, 225, 180, ${a * 0.55})`;
@@ -471,6 +484,21 @@ export function createPaintedWoodSet({
       }
       ctx.stroke();
     }
+    for (let k = 0; k < 9; k++) {
+      bctx.strokeStyle = `rgba(46, 46, 46, ${0.2 + rnd() * 0.24})`;
+      bctx.lineWidth = 0.8 + rnd();
+      bctx.beginPath();
+      if (horizontal) {
+        const y = i * size + 2.5 + rnd() * (size - 5);
+        bctx.moveTo(0, y);
+        bctx.bezierCurveTo(w * 0.3, y + (rnd() - 0.5) * 5, w * 0.65, y + (rnd() - 0.5) * 5, w, y + (rnd() - 0.5) * 4);
+      } else {
+        const x = i * size + 2.5 + rnd() * (size - 5);
+        bctx.moveTo(x, 0);
+        bctx.bezierCurveTo(x + (rnd() - 0.5) * 5, h * 0.3, x + (rnd() - 0.5) * 5, h * 0.65, x + (rnd() - 0.5) * 4, h);
+      }
+      bctx.stroke();
+    }
     // Nail marks.
     for (const t of [0.12, 0.88]) {
       ctx.fillStyle = 'rgba(18, 10, 6, 0.65)';
@@ -479,49 +507,76 @@ export function createPaintedWoodSet({
       ctx.beginPath();
       ctx.arc(nx, ny, 1.1, 0, TAU);
       ctx.fill();
+      bctx.fillStyle = '#4a4a4a';
+      bctx.beginPath();
+      bctx.arc(nx, ny, 1.4, 0, TAU);
+      bctx.fill();
     }
   }
-  return { map: canvasTexture(canvas, { srgb: true, repeat: [1, 1], anisotropy: 4 }) };
+  return {
+    map: canvasTexture(canvas, { srgb: true, repeat: [1, 1], anisotropy: 4 }),
+    bumpMap: canvasTexture(bump, { srgb: false, repeat: [1, 1], anisotropy: 4 }),
+    normalMap: canvasTexture(heightToNormalCanvas(bump, 2.2), { srgb: false, repeat: [1, 1], anisotropy: 4 })
+  };
 }
 
-/** Plaster, brick or stone wall texture. */
-export function createMasonryTexture({
-  w = 128, h = 128, base = '#d9c5a3', accent = '#b9a486', mortar = '#8d7c66', kind = 'plaster', seed = 2
+/**
+ * Plaster, brick or stone wall set: colour map plus bump and normal maps so
+ * each brick / stone reads as a raised block with recessed mortar.
+ */
+export function createMasonrySet({
+  w = 128, h = 128, base = '#d9c5a3', accent = '#b9a486', mortar = '#8d7c66', kind = 'plaster', seed = 2,
+  bumpStrength = 3.0, repeat = [1, 1]
 } = {}) {
   const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext('2d');
+  const bump = makeCanvas(w, h);
+  const bctx = bump.getContext('2d');
   const rnd = mulberry32(seed * 313 + 19);
   ctx.fillStyle = kind === 'plaster' ? base : mortar;
   ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = kind === 'plaster' ? '#8a8a8a' : '#242424';
+  bctx.fillRect(0, 0, w, h);
 
   if (kind === 'plaster') {
     for (let i = 0; i < 60; i++) {
       const x = rnd() * w;
       const y = rnd() * h;
       const r = 3 + rnd() * 14;
-      ctx.fillStyle = rnd() < 0.5 ? `rgba(255, 245, 225, ${0.04 + rnd() * 0.07})` : `rgba(62, 42, 28, ${0.035 + rnd() * 0.06})`;
+      const light = rnd() < 0.5;
+      ctx.fillStyle = light ? `rgba(255, 245, 225, ${0.04 + rnd() * 0.07})` : `rgba(62, 42, 28, ${0.035 + rnd() * 0.06})`;
       ctx.beginPath();
       ctx.ellipse(x, y, r, r * (0.4 + rnd() * 0.6), rnd() * TAU, 0, TAU);
       ctx.fill();
+      bctx.fillStyle = light ? 'rgba(210,210,210,0.16)' : 'rgba(70,70,70,0.16)';
+      bctx.beginPath();
+      bctx.ellipse(x, y, r, r * (0.4 + rnd() * 0.6), rnd() * TAU, 0, TAU);
+      bctx.fill();
     }
     // A few hairline cracks.
-    ctx.strokeStyle = 'rgba(70, 50, 34, 0.24)';
-    for (let i = 0; i < 3; i++) {
-      let x = rnd() * w;
-      let y = rnd() * h;
-      let a = rnd() * TAU;
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 5; s++) {
-        a += (rnd() - 0.5) * 1.0;
-        x += Math.cos(a) * 6;
-        y += Math.sin(a) * 6;
-        ctx.lineTo(x, y);
+    for (const [c, colour, width] of [[ctx, 'rgba(70, 50, 34, 0.24)', 0.8], [bctx, 'rgba(40,40,40,0.6)', 1.1]]) {
+      c.strokeStyle = colour;
+      for (let i = 0; i < 3; i++) {
+        let x = rnd() * w;
+        let y = rnd() * h;
+        let a = rnd() * TAU;
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(x, y);
+        for (let s = 0; s < 5; s++) {
+          a += (rnd() - 0.5) * 1.0;
+          x += Math.cos(a) * 6;
+          y += Math.sin(a) * 6;
+          c.lineTo(x, y);
+        }
+        c.stroke();
       }
-      ctx.stroke();
     }
-    return canvasTexture(canvas, { srgb: true, repeat: [1, 1], anisotropy: 4 });
+    return {
+      map: canvasTexture(canvas, { srgb: true, repeat, anisotropy: 4 }),
+      bumpMap: canvasTexture(bump, { srgb: false, repeat, anisotropy: 4 }),
+      normalMap: canvasTexture(heightToNormalCanvas(bump, 1.6), { srgb: false, repeat, anisotropy: 4 })
+    };
   }
 
   // Brick / stone courses.
@@ -535,24 +590,99 @@ export function createMasonryTexture({
       const y = r * bh + 1.5;
       const ww = bw - 3;
       const hh = bh - 3;
-      ctx.fillStyle = shadeHex(base, 0.78 + rnd() * 0.42);
-      if (kind === 'brick') {
-        ctx.fillRect(x, y, ww, hh);
-        ctx.fillStyle = 'rgba(255, 230, 200, 0.13)';
-        ctx.fillRect(x, y, ww, 1.4);
-      } else {
-        ctx.beginPath();
-        const rr = 3 + rnd() * 3;
-        ctx.roundRect ? ctx.roundRect(x, y, ww, hh, rr) : ctx.rect(x, y, ww, hh);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 245, 225, 0.12)';
-        ctx.fillRect(x + 2, y + 2, ww - 4, 1.5);
-      }
+      const rr = kind === 'brick' ? 1.2 : 3 + rnd() * 3;
+      ctx.fillStyle = shadeHex(base, 0.75 + rnd() * 0.46);
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, y, ww, hh, rr) : ctx.rect(x, y, ww, hh);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 232, 204, 0.16)';
+      ctx.fillRect(x + 1.5, y + 1.2, ww - 3, kind === 'brick' ? 1.6 : 2.2);
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.22)';
+      ctx.fillRect(x + 1.5, y + hh - 2.2, ww - 3, 1.8);
       ctx.fillStyle = `rgba(30, 18, 10, ${0.05 + rnd() * 0.07})`;
       ctx.fillRect(x + rnd() * ww * 0.5, y + rnd() * hh * 0.5, ww * 0.4, hh * 0.35);
+
+      // Raised block on the bump map, with a darker bottom lip.
+      const bTone = 158 + Math.floor(rnd() * 72);
+      bctx.fillStyle = `rgb(${bTone}, ${bTone}, ${bTone})`;
+      bctx.beginPath();
+      bctx.roundRect ? bctx.roundRect(x, y, ww, hh, rr) : bctx.rect(x, y, ww, hh);
+      bctx.fill();
+      bctx.fillStyle = `rgba(40, 40, 40, 0.42)`;
+      bctx.fillRect(x + 1, y + hh - 2.6, ww - 2, 2.2);
+      bctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      bctx.fillRect(x + 1.5, y + 1, ww - 3, 1.6);
     }
   }
-  return canvasTexture(canvas, { srgb: true, repeat: [1, 1], anisotropy: 4 });
+  return {
+    map: canvasTexture(canvas, { srgb: true, repeat, anisotropy: 4 }),
+    bumpMap: canvasTexture(bump, { srgb: false, repeat, anisotropy: 4 }),
+    normalMap: canvasTexture(heightToNormalCanvas(bump, bumpStrength), { srgb: false, repeat, anisotropy: 4 })
+  };
+}
+
+/** Colour map only, kept for callers that do not need relief. */
+export function createMasonryTexture(options = {}) {
+  return createMasonrySet(options).map;
+}
+
+/** Overlapping roof tiles with recessed joints and a normal map. */
+export function createRoofTileSet({
+  w = 128, h = 128, base = '#5c4237', dark = '#2a1d18', rows = 6, cols = 6, seed = 5, bumpStrength = 3.2, repeat = [1, 1]
+} = {}) {
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  const bump = makeCanvas(w, h);
+  const bctx = bump.getContext('2d');
+  const rnd = mulberry32(seed * 271 + 43);
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#202020';
+  bctx.fillRect(0, 0, w, h);
+  const rh = h / rows;
+  const cw = w / cols;
+  const tilePath = (c, x, y) => {
+    c.beginPath();
+    c.moveTo(x + 1.2, y);
+    c.lineTo(x + cw - 1.2, y);
+    c.lineTo(x + cw - 1.2, y + rh - 2.4);
+    c.quadraticCurveTo(x + cw * 0.5, y + rh + 1.6, x + 1.2, y + rh - 2.4);
+    c.closePath();
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = -1; c < cols + 1; c++) {
+      const x = c * cw + (r % 2 ? cw * 0.5 : 0);
+      const y = r * rh;
+      ctx.fillStyle = shadeHex(base, 0.74 + rnd() * 0.48);
+      tilePath(ctx, x, y);
+      ctx.fill();
+      // Weather streaks on each tile.
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(255, 225, 190, 0.08)' : 'rgba(14, 8, 6, 0.16)';
+        ctx.fillRect(x + 2 + rnd() * (cw - 6), y + 2 + rnd() * (rh - 6), 1.2 + rnd() * 1.6, rh * (0.3 + rnd() * 0.4));
+      }
+      // Light top edge, dark shadow where the next course overlaps.
+      ctx.fillStyle = 'rgba(255, 234, 208, 0.17)';
+      ctx.fillRect(x + 1.6, y + 0.6, cw - 3.2, 1.8);
+      ctx.fillStyle = `rgba(10, 6, 4, ${0.34 + rnd() * 0.2})`;
+      ctx.fillRect(x + 1.4, y + rh - 2.8, cw - 2.8, 2.6);
+      ctx.fillStyle = 'rgba(16, 9, 6, 0.42)';
+      ctx.fillRect(x, y, 1.2, rh);
+
+      const bTone = 148 + Math.floor(rnd() * 76);
+      bctx.fillStyle = `rgb(${bTone}, ${bTone}, ${bTone})`;
+      tilePath(bctx, x, y);
+      bctx.fill();
+      bctx.fillStyle = 'rgba(34, 34, 34, 0.8)';
+      bctx.fillRect(x, y + rh - 3, cw, 3);
+      bctx.fillRect(x, y, 1.4, rh);
+    }
+  }
+  return {
+    map: canvasTexture(canvas, { srgb: true, repeat, anisotropy: 4 }),
+    bumpMap: canvasTexture(bump, { srgb: false, repeat, anisotropy: 4 }),
+    normalMap: canvasTexture(heightToNormalCanvas(bump, bumpStrength), { srgb: false, repeat, anisotropy: 4 })
+  };
 }
 
 /** Snow-dusted cobbled square. */
@@ -947,7 +1077,7 @@ export function createDetailedPine({
 
   const trunkH = height * 0.9;
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(height * 0.018, height * 0.046, trunkH, mobile ? 7 : 10),
+    new THREE.CylinderGeometry(height * 0.03, height * 0.062, trunkH, mobile ? 7 : 10),
     barkMat
   );
   trunk.position.y = trunkH * 0.5;
@@ -955,56 +1085,68 @@ export function createDetailedPine({
   trunk.receiveShadow = false;
   group.add(trunk);
 
-  // A narrow dark core gives the tree body behind the needle cards.
-  const coreCount = 3;
+  // Overlapping dark cones give the tree a solid body behind the needle cards,
+  // so no gap ever shows the trunk or the backdrop through the branches.
+  const coreCount = 4;
   for (let i = 0; i < coreCount; i++) {
     const t = i / (coreCount - 1);
-    const coneH = height * (0.3 - 0.08 * t);
-    const coneR = radius * (0.42 - 0.24 * t);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7, 1, true), coreMat);
-    cone.position.y = height * (0.3 + 0.3 * i);
+    const coneH = height * (0.38 - 0.08 * t);
+    const coneR = radius * (0.56 - 0.34 * t);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 8, 1, false), coreMat);
+    cone.position.y = height * (0.2 + 0.22 * i);
     cone.castShadow = false;
     group.add(cone);
   }
 
   const cardGeo = new THREE.PlaneGeometry(1, 1, 1, 1);
   cardGeo.translate(0, 0.5, 0);
-  const boughCount = mobile ? 5 : 7;
+  const boughCount = mobile ? 7 : 10;
+  const tierCount = tiers + 1;
 
-  for (let tier = 0; tier < tiers; tier++) {
-    const t = tier / Math.max(1, tiers - 1);
-    const tierY = height * (0.16 + 0.76 * t);
-    const length = radius * (1.0 - 0.7 * t) * (0.95 + rnd() * 0.12);
-    const count = tier < 2 ? boughCount : Math.max(4, boughCount - 1);
+  for (let tier = 0; tier < tierCount; tier++) {
+    const t = tier / Math.max(1, tierCount - 1);
+    const tierY = height * (0.12 + 0.81 * t);
+    const length = radius * (1.1 - 0.74 * t) * (0.95 + rnd() * 0.12);
+    const count = tier < 2 ? boughCount : Math.max(5, boughCount - 1);
     const offset = tier * 0.65 + variant * 0.4;
     for (let i = 0; i < count; i++) {
-      const angle = offset + (i / count) * TAU + (rnd() - 0.5) * 0.28;
+      const angle = offset + (i / count) * TAU + (rnd() - 0.5) * 0.26;
       const pivot = new THREE.Group();
       pivot.position.set(0, tierY, 0);
       pivot.rotation.y = angle;
-      const tiltX = 1.06 + rnd() * 0.22 - t * 0.18;
+      // Outer drooping bough.
       const card = new THREE.Mesh(cardGeo, needleMat);
-      card.scale.set(length * 0.98, length * (0.92 + rnd() * 0.14), 1);
-      card.rotation.x = tiltX;
-      card.position.y = -0.008 * tier;
+      card.scale.set(length * 1.06, length * (0.98 + rnd() * 0.14), 1);
+      card.rotation.x = 1.02 + rnd() * 0.2 - t * 0.16;
+      card.position.y = -0.006 * tier;
       card.castShadow = false;
       card.receiveShadow = false;
       pivot.add(card);
+      // Shorter, more upright inner bough fills the gap between outer fans.
+      if (i % 2 === 0) {
+        const inner = new THREE.Mesh(cardGeo, needleMat);
+        inner.scale.set(length * 0.76, length * (0.84 + rnd() * 0.1), 1);
+        inner.rotation.x = 0.68 + rnd() * 0.16;
+        inner.rotation.y = 0.42;
+        inner.position.y = 0.004;
+        inner.castShadow = false;
+        pivot.add(inner);
+      }
       group.add(pivot);
     }
   }
 
-  // Snow clumps resting on the lower and middle boughs.
-  const clumpCount = mobile ? 2 : 3;
+  // Snow clumps resting on the lower, middle and upper boughs.
+  const clumpCount = mobile ? 3 : 5;
   for (let i = 0; i < clumpCount; i++) {
-    const t = 0.22 + (i / Math.max(1, clumpCount - 1)) * 0.42;
-    const a = variant * 1.7 + i * 2.15;
-    const rr = radius * (0.62 - 0.25 * t);
+    const t = i / Math.max(1, clumpCount - 1);
+    const a = variant * 1.7 + i * 1.9;
+    const rr = radius * (0.72 - 0.36 * t) * 0.82;
     const clump = new THREE.Mesh(
-      snowPillowGeometry(radius * (0.62 - 0.2 * t), 0.038, radius * 0.3, 2),
+      snowPillowGeometry(radius * (0.68 - 0.26 * t), 0.05, radius * 0.34, 2),
       snowMaterial
     );
-    clump.position.set(Math.cos(a) * rr, height * (0.2 + t * 0.72) + 0.035, Math.sin(a) * rr);
+    clump.position.set(Math.cos(a) * rr, height * (0.22 + t * 0.68) + 0.03, Math.sin(a) * rr);
     clump.rotation.y = -a;
     clump.rotation.z = 0.08;
     clump.castShadow = false;
@@ -1012,8 +1154,8 @@ export function createDetailedPine({
   }
 
   // Snow cap at the tip.
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(height * 0.04, 10, 8), snowMaterial);
-  tip.scale.set(1.2, 0.9, 1.2);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(height * 0.05, 10, 8), snowMaterial);
+  tip.scale.set(1.2, 0.95, 1.2);
   tip.position.y = height * 0.985;
   group.add(tip);
 
@@ -1058,14 +1200,13 @@ export function createFractalTree({
     }
   };
 
-  grow(new THREE.Vector3(0, 0, 0), new THREE.Vector3((rnd() - 0.5) * 0.1, 1, (rnd() - 0.5) * 0.1).normalize(), height * 0.44, height * 0.032, depth);
+  grow(new THREE.Vector3(0, 0, 0), new THREE.Vector3((rnd() - 0.5) * 0.1, 1, (rnd() - 0.5) * 0.1).normalize(), height * 0.44, height * 0.042, depth);
 
-  // Small snow caps on the branch tips.
-  const picked = tipPoints.filter((_, i) => i % 2 === 0);
-  for (const p of picked) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(height * 0.032, 8, 6), snowMaterial);
-    s.scale.set(1.1, 0.7, 1.1);
-    s.position.copy(p).add(new THREE.Vector3(0, height * 0.015, 0));
+  // Snow caps on every branch tip, so the bare tree still looks wintry and full.
+  for (const p of tipPoints) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(height * 0.036, 8, 6), snowMaterial);
+    s.scale.set(1.15, 0.72, 1.15);
+    s.position.copy(p).add(new THREE.Vector3(0, height * 0.014, 0));
     group.add(s);
   }
   return group;
@@ -1097,18 +1238,22 @@ export function createFrostShrub({
   const rnd = mulberry32(6100 + seed * 37);
   const geo = new THREE.PlaneGeometry(width, height);
   geo.translate(0, height * 0.46, 0);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const card = new THREE.Mesh(geo, twigMat);
-    card.rotation.y = (i / 3) * Math.PI + 0.25;
+    card.rotation.y = (i / 4) * Math.PI + 0.22;
     card.castShadow = false;
     group.add(card);
   }
-  const snow = new THREE.Mesh(snowPillowGeometry(width * 0.72, 0.036, width * 0.42, 2), snowMaterial);
+  // A mound of snow at the foot grounds the shrub and hides any gaps.
+  const foot = new THREE.Mesh(snowPillowGeometry(width * 0.98, 0.05, width * 0.56, 2), snowMaterial);
+  foot.position.set(0, 0.016, 0);
+  group.add(foot);
+  const snow = new THREE.Mesh(snowPillowGeometry(width * 0.78, 0.042, width * 0.46, 2), snowMaterial);
   snow.position.set(0, height * 0.22, 0.01);
   group.add(snow);
-  for (let i = 0; i < 4; i++) {
-    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), berryMat);
-    berry.position.set((rnd() - 0.5) * width * 0.7, height * (0.3 + rnd() * 0.4), (rnd() - 0.5) * width * 0.25 + 0.02);
+  for (let i = 0; i < 7; i++) {
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), berryMat);
+    berry.position.set((rnd() - 0.5) * width * 0.76, height * (0.26 + rnd() * 0.48), (rnd() - 0.5) * width * 0.3 + 0.02);
     group.add(berry);
   }
   return group;

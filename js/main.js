@@ -425,8 +425,10 @@ function frame(now) {
   lights.globe.intensity *= 0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4);
   table.update(elapsed);
   if (fireOverlay) {
+    // The baked hearth is dimmed with the room, so the live flame shimmer is a
+    // little stronger to keep the fireplace flicker readable.
     fireOverlay.material.opacity =
-      0.095 + 0.035 * Math.sin(elapsed * 5.6) + 0.018 * Math.sin(elapsed * 11.3 + 1.0);
+      0.135 + 0.05 * Math.sin(elapsed * 5.6) + 0.025 * Math.sin(elapsed * 11.3 + 1.0);
   }
   snowglobe.update(elapsed, dtReal);
   letter3d.update(elapsed);
@@ -600,7 +602,8 @@ async function init() {
       width: mobile ? 288 : 360,
       height: mobile ? 512 : 640,
       radius: mobile ? 1.9 : 2.1,
-      passes: 2
+      passes: 2,
+      dim: 0.74
     });
     const wideCamera = camera.clone();
     wideCamera.aspect = CONFIG.baseAspect * WIDE_SPAN;
@@ -613,7 +616,8 @@ async function init() {
       width: mobile ? 640 : 864,
       height: mobile ? 180 : 240,
       radius: mobile ? 1.35 : 1.5,
-      passes: 2
+      passes: 2,
+      dim: 0.74
     });
     scene.background = backdrop.texture;
     scene.userData.backdrop = backdrop.target;

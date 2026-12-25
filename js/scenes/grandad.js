@@ -4,7 +4,7 @@ import { mergeStaticMeshes } from '../utils/merge.js';
 import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
   createBoughTexture, createReedTexture, createTwigTexture,
-  createKnitSet, createPaintedWoodSet, createIceTexture,
+  createKnitSet, createPaintedWoodSet, createRoofTileSet, createIceTexture,
   createSnowBasin, createDetailedPine, createReedCluster, createFrostShrub, resetMaterialCache
 } from './kit.js';
 
@@ -708,9 +708,21 @@ export default {
     shanty.position.set(shantyX, Math.max(groundAt(shantyX, shantyZ), ICE_Y - 0.004), shantyZ);
     shanty.rotation.y = -0.42;
     shanty.scale.setScalar(1.88);
-    const plankSet = createPaintedWoodSet({ w: 128, h: 128, base: '#744c2c', dark: '#3d2616', planks: 6, horizontal: true, seed: 9 });
-    const plankMat = std(0xffffff, { map: plankSet.map, roughness: 0.82, envMapIntensity: 0.4 });
-    const plankDark = std(0x3f2918, { roughness: 0.86 });
+    const plankSet = createPaintedWoodSet({ w: 128, h: 128, base: '#7a5030', dark: '#3d2616', planks: 6, horizontal: true, seed: 9 });
+    const plankMat = std(0xffffff, {
+      map: plankSet.map, bumpMap: plankSet.bumpMap, normalMap: plankSet.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7), bumpScale: 0.012,
+      roughness: 0.8, envMapIntensity: 0.45
+    });
+    const plankDark = std(0x3f2918, {
+      roughness: 0.86, bumpMap: plankSet.bumpMap, bumpScale: 0.008
+    });
+    const shingleSet = createRoofTileSet({ w: 128, h: 128, base: '#5b4034', dark: '#291c17', rows: 5, cols: 5, seed: 12 });
+    const shingleMat = std(0xffffff, {
+      map: shingleSet.map, bumpMap: shingleSet.bumpMap, normalMap: shingleSet.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9), bumpScale: 0.012,
+      roughness: 0.84, envMapIntensity: 0.4
+    });
     const shantyW = 0.25;
     const shantyH = 0.19;
     const shantyD = 0.19;
@@ -734,21 +746,36 @@ export default {
     const gable = new THREE.Mesh(gableGeo, plankDark);
     gable.position.y = shantyH + 0.014;
     shanty.add(gable);
-    // Beveled roof slabs with thick snow.
+    // Shingled roof slabs with settled snow along the ridge, leaving the lower
+    // courses of roof tiles visible.
+    const gutterMat = std(0x3a2a1e, { metalness: 0.5, roughness: 0.5, envMapIntensity: 0.7 });
     for (const side of [-1, 1]) {
-      const slab = new THREE.Mesh(rbox(0.18, 0.024, 0.225, 0.01, 2), plankDark);
+      const slab = new THREE.Mesh(rbox(0.18, 0.024, 0.225, 0.01, 2), shingleMat);
       slab.position.set(side * 0.074, 0.257, 0);
       slab.rotation.z = -side * 0.68;
       shanty.add(slab);
-      const roofSnow = new THREE.Mesh(rbox(0.172, 0.036, 0.228, 0.016, 2), snowPlainMat);
-      roofSnow.position.set(side * 0.075, 0.277, 0);
+      // Timber barge board under the ridge tiles.
+      const board = new THREE.Mesh(rbox(0.018, 0.02, 0.232, 0.005, 1), plankDark);
+      board.position.set(side * 0.006, 0.316, 0);
+      shanty.add(board);
+      // Snow settled on the upper half, close to the ridge.
+      const roofSnow = new THREE.Mesh(rbox(0.104, 0.034, 0.228, 0.016, 2), snowPlainMat);
+      roofSnow.position.set(side * 0.047, 0.287, 0);
       roofSnow.rotation.z = -side * 0.68;
       shanty.add(roofSnow);
-      const roofSnowB = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 7), snowPlainMat);
-      roofSnowB.scale.set(1.15, 0.42, 1.45);
-      roofSnowB.position.set(side * 0.065, 0.298 - side * 0.01, 0.035);
+      const roofSnowB = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 7), snowPlainMat);
+      roofSnowB.scale.set(1.0, 0.4, 1.5);
+      roofSnowB.position.set(side * 0.094, 0.254, 0.036);
       roofSnowB.rotation.z = -side * 0.68;
       shanty.add(roofSnowB);
+      // Gutter along each eave, with a downpipe at the back corner.
+      const gutter = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.232, 8), gutterMat);
+      gutter.rotation.x = Math.PI / 2;
+      gutter.position.set(side * 0.142, 0.198, 0);
+      shanty.add(gutter);
+      const downpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.19, 7), gutterMat);
+      downpipe.position.set(side * 0.142, 0.105, -0.108);
+      shanty.add(downpipe);
     }
     const ridgeSnow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 6), snowPlainMat);
     ridgeSnow.scale.set(1.35, 0.55, 2.2);
@@ -761,6 +788,10 @@ export default {
     const pipeCap = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.022, 10), std(0x2d2520, { metalness: 0.6, roughness: 0.6 }));
     pipeCap.position.set(0.072, 0.44, -0.03);
     shanty.add(pipeCap);
+    // Stove-pipe collar where it passes through the roof.
+    const pipeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.016, 10), std(0x2d2520, { metalness: 0.6, roughness: 0.6 }));
+    pipeCollar.position.set(0.072, 0.312, -0.03);
+    shanty.add(pipeCollar);
     // Corner beams.
     for (const cx of [-shantyW * 0.5, shantyW * 0.5]) {
       for (const cz of [-shantyD * 0.5, shantyD * 0.5]) {
@@ -806,6 +837,26 @@ export default {
     const muntinH = new THREE.Mesh(rbox(0.068, 0.0055, 0.006, 0.002, 1), plankDark);
     muntinH.position.set(-0.045, 0.125, shantyD * 0.5 + 0.018);
     shanty.add(muntinH);
+    // Window sill with a little snow, and a timber lintel above the frame.
+    const winSill = new THREE.Mesh(rbox(0.096, 0.012, 0.026, 0.004, 1), plankDark);
+    winSill.position.set(-0.045, 0.076, shantyD * 0.5 + 0.014);
+    shanty.add(winSill);
+    const winSillSnow = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 5), snowPlainMat);
+    winSillSnow.scale.set(1.4, 0.34, 0.5);
+    winSillSnow.position.set(-0.045, 0.086, shantyD * 0.5 + 0.026);
+    shanty.add(winSillSnow);
+    // Door jambs, lintel and worn threshold.
+    for (const dx of [-0.042, 0.042]) {
+      const jamb = new THREE.Mesh(rbox(0.014, 0.16, 0.018, 0.004, 1), plankDark);
+      jamb.position.set(0.075 + dx, 0.092, shantyD * 0.5 + 0.012);
+      shanty.add(jamb);
+    }
+    const doorLintel = new THREE.Mesh(rbox(0.102, 0.016, 0.022, 0.004, 1), plankDark);
+    doorLintel.position.set(0.075, 0.172, shantyD * 0.5 + 0.012);
+    shanty.add(doorLintel);
+    const threshold = new THREE.Mesh(rbox(0.09, 0.012, 0.03, 0.004, 1), plankDark);
+    threshold.position.set(0.075, 0.02, shantyD * 0.5 + 0.016);
+    shanty.add(threshold);
     // Snow drift piled on the roof edge and against the wall.
     const wallDrift = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 6), snowPlainMat);
     wallDrift.scale.set(1.3, 0.35, 0.45);
@@ -926,15 +977,17 @@ export default {
       map: fishMap,
       roughness: 0.32,
       metalness: 0.22,
-      emissive: 0x4a2408,
-      emissiveIntensity: 0.46,
+      emissive: 0x8a4414,
+      emissiveIntensity: 0.72,
       envMapIntensity: 0.95
     });
-    const fishFinMat = std(0xd07c33, {
+    const fishFinMat = std(0xf08a36, {
       roughness: 0.4,
       metalness: 0.15,
+      emissive: 0x6a300e,
+      emissiveIntensity: 0.55,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.95,
       side: THREE.DoubleSide
     });
     const fishBody = new THREE.Mesh(new THREE.SphereGeometry(1, mobile ? 12 : 18, mobile ? 9 : 14), fishBodyMat);
@@ -1005,7 +1058,7 @@ export default {
         map: glowTexture, color: 0xffd9a0, transparent: true, opacity: 0.16,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false
       }));
-      fishGlow.scale.set(0.26, 0.16, 1);
+      fishGlow.scale.set(0.36, 0.22, 1);
       fishGlow.position.set(0.02, 0.01, 0);
       fish.add(fishGlow);
     }
@@ -1014,7 +1067,7 @@ export default {
     const splashRingMat = new THREE.MeshBasicMaterial({
       color: 0xe4f3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
     });
-    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.115, 0.162, mobile ? 22 : 32), splashRingMat);
+    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, mobile ? 22 : 32), splashRingMat);
     splashRing.rotation.x = -Math.PI / 2;
     splashRing.position.set(HOLE.x, ICE_Y + 0.016, HOLE.z);
     splashRing.visible = false;
@@ -1025,7 +1078,7 @@ export default {
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending
     });
     const splashCrown = new THREE.Mesh(
-      new THREE.ConeGeometry(0.095, 0.27, mobile ? 12 : 18, 1, true),
+      new THREE.ConeGeometry(0.115, 0.30, mobile ? 12 : 18, 1, true),
       splashCrownMat
     );
     splashCrown.position.set(HOLE.x, ICE_Y + 0.1, HOLE.z);
@@ -1046,9 +1099,9 @@ export default {
 
     const DROP_COUNT = mobile ? 12 : 18;
     const dropMat = new THREE.MeshBasicMaterial({
-      color: 0xeaf6ff, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false
+      color: 0xf2faff, transparent: true, opacity: 1.0, depthWrite: false, toneMapped: false
     });
-    const dropGeo = new THREE.SphereGeometry(0.011, 7, 5);
+    const dropGeo = new THREE.SphereGeometry(0.0135, 7, 5);
     const drops = [];
     for (let i = 0; i < DROP_COUNT; i++) {
       const angle = (i / DROP_COUNT) * TAU + 0.35;
@@ -1062,10 +1115,10 @@ export default {
 
     /* ---------------- Animation ---------------- */
 
-    const JUMP_PERIOD = 6.0;
+    const JUMP_PERIOD = 5.6;
     const JUMP_START = 1.25;
-    const JUMP_DUR = 1.15;
-    const SPLASH_DUR = 0.72;
+    const JUMP_DUR = 1.2;
+    const SPLASH_DUR = 0.76;
 
     // Shared splash effect: a ring on the water, a rising crown, a soft glow
     // and a fan of droplets. One splash plays at a time.
@@ -1076,27 +1129,27 @@ export default {
       const grow = 1 - Math.pow(1 - p, 2.2);
       const fade = Math.pow(1 - p, 1.6);
       splashRing.visible = true;
-      splashRing.scale.setScalar((1 + grow * 2.2) * (0.9 + 0.1 * strength));
-      splashRingMat.opacity = 0.9 * fade * strength;
+      splashRing.scale.setScalar((1 + grow * 2.5) * (0.9 + 0.1 * strength));
+      splashRingMat.opacity = 1.0 * fade * strength;
       splashCrown.visible = true;
-      const crownH = 0.55 + 0.75 * Math.sin(Math.min(1, p * 1.15) * Math.PI) * strength;
-      splashCrown.scale.set(0.8 + grow * 0.9, crownH, 0.8 + grow * 0.9);
+      const crownH = 0.6 + 0.85 * Math.sin(Math.min(1, p * 1.15) * Math.PI) * strength;
+      splashCrown.scale.set(0.82 + grow * 1.0, crownH, 0.82 + grow * 1.0);
       splashCrown.position.y = ICE_Y + 0.1 + crownH * 0.12;
-      splashCrownMat.opacity = 0.42 * fade * strength;
+      splashCrownMat.opacity = 0.66 * fade * strength;
       if (splashGlow) {
         splashGlow.visible = true;
-        splashGlow.material.opacity = 0.55 * fade * strength;
-        splashGlow.scale.set((0.34 + grow * 0.26) * strength, (0.26 + grow * 0.2) * strength, 1);
+        splashGlow.material.opacity = 0.78 * fade * strength;
+        splashGlow.scale.set((0.46 + grow * 0.34) * strength, (0.36 + grow * 0.26) * strength, 1);
       }
       for (const drop of drops) {
         const { angle, radial, vy } = drop.userData;
         drop.visible = p < 0.96;
         drop.position.set(
-          HOLE.x + Math.cos(angle) * radial * grow * 0.2 * strength,
-          ICE_Y + 0.014 + (vy * p - 1.85 * p * p) * 0.74 * strength,
-          HOLE.z + Math.sin(angle) * radial * grow * 0.17 * strength
+          HOLE.x + Math.cos(angle) * radial * grow * 0.22 * strength,
+          ICE_Y + 0.014 + (vy * p - 1.85 * p * p) * 0.84 * strength,
+          HOLE.z + Math.sin(angle) * radial * grow * 0.19 * strength
         );
-        drop.scale.setScalar((1.7 - p * 0.7) * strength);
+        drop.scale.setScalar((1.8 - p * 0.7) * strength);
       }
     }
     function hideSplash() {
@@ -1149,7 +1202,7 @@ export default {
         fish.visible = true;
         fish.position.set(
           HOLE.x + 0.05 * jp,
-          ICE_Y + 0.012 + arc * 0.62,
+          ICE_Y + 0.012 + arc * 0.68,
           HOLE.z + 0.065 * arc
         );
         fish.rotation.set(
@@ -1157,8 +1210,8 @@ export default {
           0.52 * arc - 0.25,
           0.62 + jp * 4.9
         );
-        fish.scale.setScalar(2.1 * Math.max(0.1, pop));
-        if (fishGlow) fishGlow.material.opacity = 0.12 + 0.1 * arc;
+        fish.scale.setScalar(2.5 * Math.max(0.1, pop));
+        if (fishGlow) fishGlow.material.opacity = 0.26 + 0.2 * arc;
       } else {
         fish.visible = false;
       }
@@ -1168,7 +1221,7 @@ export default {
       const entryP = (cycle - (JUMP_START + JUMP_DUR - 0.04)) / SPLASH_DUR;
       hideSplash();
       if (exitP >= 0 && exitP <= 1 && cycle < JUMP_START + 0.2) {
-        showSplash(exitP, 0.72);
+        showSplash(exitP, 0.85);
       } else if (entryP >= 0 && entryP <= 1) {
         showSplash(entryP, 1.0);
       }

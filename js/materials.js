@@ -51,13 +51,15 @@ export function createMaterials(renderer, quality = {}) {
     repeat: [2, 1]
   }, anisotropy);
 
+  // Polished plinth wood: grain runs around the base (horizontal rings), not
+  // up and down the profile, so it reads as turned solid wood.
   const plinthWood = createWoodSet({
     w: W(512), h: W(512), seed: 53,
-    palette: ['#190c08', '#351b10', '#562f1a'],
-    grain: 23, vertical: true, bend: 3.0, contrast: 0.86, roughBase: 98, roughSpread: 86, streakFreq: 54,
-    knots: [{ x: 0.6, y: 0.34, r: 0.042, rings: 26 }],
-    repeat: [3, 1],
-    normalStrength: 2.2
+    palette: ['#2c140a', '#5e3016', '#905026'],
+    grain: 15, vertical: false, bend: 2.2, contrast: 0.9, roughBase: 64, roughSpread: 62, streakFreq: 70,
+    knots: [{ x: 0.34, y: 0.42, r: 0.026, rings: 22 }],
+    repeat: [2, 1],
+    normalStrength: 2.0
   }, anisotropy);
 
   const floorWood = createWoodSet({
@@ -124,13 +126,13 @@ export function createMaterials(renderer, quality = {}) {
     roughnessMap: plinthWood.roughnessMap,
     bumpMap: plinthWood.bumpMap,
     normalMap: plinthWood.normalMap,
-    normalScale: new THREE.Vector2(0.5, 0.5),
+    normalScale: new THREE.Vector2(0.62, 0.62),
     bumpScale: 0.026,
     roughness: 1,
     metalness: 0,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.82
+    clearcoat: 0.74,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.0
   });
 
   const floor = new THREE.MeshStandardMaterial({
@@ -143,28 +145,30 @@ export function createMaterials(renderer, quality = {}) {
     envMapIntensity: 0.24
   });
 
+  // Aged bronze bands: deep brown with a soft warm sheen, not bright gold.
   const brass = new THREE.MeshStandardMaterial({
-    color: 0xd6ae66,
+    color: 0x8a6a44,
     metalness: 1,
-    roughness: 1,
+    roughness: 0.96,
     roughnessMap: brassRough,
     bumpMap: brassBump,
     normalMap: brassNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    bumpScale: 0.012,
-    envMapIntensity: 2.25
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    bumpScale: 0.014,
+    envMapIntensity: 1.85
   });
 
+  // Aged brass for the nameplate: a little brighter so the lettering stays clear.
   const antiqueBrass = new THREE.MeshStandardMaterial({
-    color: 0xdcb46a,
-    metalness: 0.94,
-    roughness: 0.92,
+    color: 0xb08a55,
+    metalness: 0.96,
+    roughness: 0.94,
     roughnessMap: brassRough,
     bumpMap: brassBump,
     normalMap: brassNormal,
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    bumpScale: 0.014,
-    envMapIntensity: 2.7
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    bumpScale: 0.015,
+    envMapIntensity: 2.05
   });
 
   const iron = new THREE.MeshStandardMaterial({

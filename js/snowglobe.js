@@ -11,6 +11,80 @@ const CENTER = new THREE.Vector3(...CONFIG.globe.center); // world
 const LOCAL_CENTER = new THREE.Vector3(0, CONFIG.globe.center[1], 0);
 const GLOBE_RADIUS = CONFIG.globe.radius;
 
+// Shared additive glass shader for both quality tiers: a crisp Fresnel rim,
+// curved window reflections that bend around the sphere, sharp pin glints and
+// a clear centre with no milky haze.
+const GLASS_FRAG = /* glsl */`
+  precision highp float;
+  uniform vec3 uCool;
+  uniform vec3 uWarm;
+  uniform float uIntensity;
+  varying vec3 vWorldPos;
+  varying vec3 vWorldNormal;
+
+  // A reflected window pane: rounded rectangle in reflection space with soft
+  // edges and a mullion cross, so the reflection curves with the glass.
+  float windowPane(vec3 R, vec3 C, vec3 T, vec3 B, vec2 halfSize, float soft) {
+    float d = dot(R, C);
+    if (d < 0.08) return 0.0;
+    vec2 p = vec2(dot(R, T), dot(R, B)) / d;
+    vec2 q = abs(p) - halfSize;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    float mask = 1.0 - smoothstep(-soft, soft, dist);
+    float bars = smoothstep(0.012, 0.032, abs(p.x)) * smoothstep(0.012, 0.032, abs(p.y));
+    float grad = 0.7 + 0.3 * clamp(p.y / halfSize.y * 0.5 + 0.5, 0.0, 1.0);
+    return mask * (0.35 + 0.65 * bars) * grad;
+  }
+
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndv, 3.0);
+    float edge = pow(1.0 - ndv, 9.0);
+    vec3 R = reflect(-V, N);
+
+    // Crisp Fresnel rim: bright at grazing angles, invisible in the centre.
+    vec3 rim = mix(uCool, uWarm, 0.24) * (fresnel * 0.30 + edge * 0.62);
+
+    // Curved window reflections, fixed in the room.
+    vec3 C1 = normalize(vec3(-0.62, 0.44, 0.65));
+    vec3 T1 = normalize(cross(vec3(0.0, 1.0, 0.0), C1));
+    vec3 B1 = normalize(cross(C1, T1));
+    float w1 = windowPane(R, C1, T1, B1, vec2(0.20, 0.32), 0.022);
+
+    vec3 C2 = normalize(vec3(0.74, 0.18, 0.65));
+    vec3 T2 = normalize(cross(vec3(0.0, 1.0, 0.0), C2));
+    vec3 B2 = normalize(cross(C2, T2));
+    float w2 = windowPane(R, C2, T2, B2, vec2(0.10, 0.26), 0.022);
+
+    // Broad soft studio sheen behind the panes.
+    float soft1 = pow(max(dot(R, C1), 0.0), 9.0);
+    float soft2 = pow(max(dot(R, C2), 0.0), 12.0);
+
+    vec3 col = rim;
+    col += uWarm * (w1 * 0.52 + soft1 * 0.1);
+    col += uCool * (w2 * 0.42 + soft2 * 0.08);
+
+    // Sharp pin glints from two small bright lamps.
+    vec3 L1 = normalize(vec3(-0.48, 0.68, 0.68));
+    vec3 H1 = normalize(L1 + V);
+    float spec1 = pow(max(dot(N, H1), 0.0), 620.0);
+    float halo1 = pow(max(dot(N, H1), 0.0), 80.0) * 0.02;
+    vec3 L2 = normalize(vec3(0.76, 0.24, 0.5));
+    vec3 H2 = normalize(L2 + V);
+    float spec2 = pow(max(dot(N, H2), 0.0), 380.0) * 0.24;
+    col += vec3(0.92, 0.96, 1.0) * spec1 * 0.62;
+    col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
+
+    // Subtle cool lens band near the edge hints at glass thickness.
+    float lens = smoothstep(0.34, 0.12, ndv) * smoothstep(0.03, 0.12, ndv);
+    col += mix(uCool, uWarm, 0.4) * lens * 0.07;
+
+    gl_FragColor = vec4(col * uIntensity, 1.0);
+  }
+`;
+
 function clearGroup(object, keepTextures = null) {
   for (let i = object.children.length - 1; i >= 0; i--) {
     const child = object.children[i];
@@ -63,7 +137,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
   base.receiveShadow = true;
   baseGroup.add(base);
 
-  // Two quiet brass bands on the turned wood: foot step and shoulder.
+  // Two aged bronze bands on the turned wood: foot step and shoulder.
   for (const [radius, tube, y] of [[0.998, 0.017, 0.214], [0.864, 0.014, 0.663]]) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, mobile ? 64 : 112), mats.brass);
     band.rotation.x = Math.PI / 2;
@@ -272,10 +346,10 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     ctx.strokeText(name, cx, cy);
 
     const grad = ctx.createLinearGradient(0, h * 0.25, 0, h * 0.8);
-    grad.addColorStop(0, '#fff7df');
-    grad.addColorStop(0.36, '#f6dc9f');
-    grad.addColorStop(0.68, '#d3a155');
-    grad.addColorStop(1, '#9a672f');
+    grad.addColorStop(0, '#fff4dd');
+    grad.addColorStop(0.36, '#eed7a8');
+    grad.addColorStop(0.68, '#c39c64');
+    grad.addColorStop(1, '#8a6335');
     ctx.fillStyle = grad;
     ctx.fillText(name, cx, cy);
 
@@ -317,45 +391,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
-      fragmentShader: /* glsl */`
-        precision highp float;
-        uniform vec3 uCool;
-        uniform vec3 uWarm;
-        uniform float uIntensity;
-        varying vec3 vWorldPos;
-        varying vec3 vWorldNormal;
-
-        float blob(vec3 r, vec3 d, float tight) {
-          return pow(max(dot(r, normalize(d)), 0.0), tight);
-        }
-
-        void main() {
-          vec3 N = normalize(vWorldNormal);
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float ndv = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 3.4);
-          vec3 R = reflect(-V, N);
-
-          // Low-resolution studio reflection faked with soft directional lobes.
-          vec3 refl = vec3(0.0);
-          refl += uWarm * blob(R, vec3(-0.48, 0.56, 0.52), 2.8) * 0.17;
-          refl += uCool * blob(R, vec3(0.58, 0.36, -0.22), 3.4) * 0.17;
-          refl += vec3(1.0, 0.48, 0.18) * blob(R, vec3(-0.62, 0.08, -0.18), 5.0) * 0.06;
-          refl += uWarm * blob(R, vec3(0.02, 0.90, 0.16), 4.0) * 0.06;
-
-          // Two small crisp window glints.
-          float spec1 = pow(max(dot(N, normalize(normalize(vec3(-0.48, 0.68, 0.68)) + V)), 0.0), 560.0);
-          float halo1 = pow(max(dot(N, normalize(normalize(vec3(-0.48, 0.68, 0.68)) + V)), 0.0), 70.0) * 0.016;
-          float spec2 = pow(max(dot(N, normalize(normalize(vec3(0.76, 0.24, 0.5)) + V)), 0.0), 360.0) * 0.2;
-
-          float topRim = smoothstep(-0.1, 0.9, N.y) * fresnel * 0.34;
-          vec3 col = mix(uCool, uWarm, 0.22) * (fresnel * 0.23 + topRim * 0.32);
-          col += refl * (0.55 + 0.45 * fresnel);
-          col += vec3(0.92, 0.96, 1.0) * spec1 * 0.55;
-          col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
-          gl_FragColor = vec4(col * uIntensity, 1.0);
-        }
-      `,
+      fragmentShader: GLASS_FRAG,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -436,35 +472,7 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
-      fragmentShader: /* glsl */`
-        precision highp float;
-        uniform vec3 uCool;
-        uniform vec3 uWarm;
-        uniform float uIntensity;
-        varying vec3 vWorldPos;
-        varying vec3 vWorldNormal;
-        void main() {
-          vec3 N = normalize(vWorldNormal);
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float ndv = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndv, 4.0);
-
-          vec3 L1 = normalize(vec3(-0.48, 0.68, 0.68));
-          vec3 H1 = normalize(L1 + V);
-          float spec1 = pow(max(dot(N, H1), 0.0), 560.0);
-          float halo1 = pow(max(dot(N, H1), 0.0), 70.0) * 0.018;
-
-          vec3 L2 = normalize(vec3(0.76, 0.24, 0.5));
-          vec3 H2 = normalize(L2 + V);
-          float spec2 = pow(max(dot(N, H2), 0.0), 360.0) * 0.22;
-
-          float topRim = smoothstep(-0.1, 0.9, N.y) * fresnel * 0.35;
-          vec3 col = mix(uCool, uWarm, 0.22) * (fresnel * 0.23 + topRim * 0.34);
-          col += vec3(0.92, 0.96, 1.0) * spec1 * 0.58;
-          col += vec3(0.94, 0.9, 0.82) * (halo1 + spec2);
-          gl_FragColor = vec4(col * uIntensity, 1.0);
-        }
-      `,
+      fragmentShader: GLASS_FRAG,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -476,7 +484,45 @@ export function createSnowglobe({ mats, quality = {}, lights }) {
     glassRim.scale.setScalar(1.004);
     glassRim.renderOrder = 12;
     group.add(glassRim);
-    setGlassWake = (wake) => { glassMat.envMapIntensity = 1.3 + 0.25 * wake; };
+    setGlassWake = (wake) => {
+      glassMat.envMapIntensity = 1.3 + 0.25 * wake;
+      rimMat.uniforms.uIntensity.value = 1.0 + 0.1 * wake;
+    };
+  }
+
+  /* ---------------- Visible glass thickness where it meets the collar ---------------- */
+
+  {
+    const seatY = 0.772;
+    const seatDy = seatY - LOCAL_CENTER.y;
+    const seatR = Math.sqrt(Math.max(0.04, GLOBE_RADIUS * GLOBE_RADIUS - seatDy * seatDy)) + 0.002;
+    const seatGeo = new THREE.TorusGeometry(seatR, 0.024, mobile ? 8 : 14, mobile ? 44 : 96);
+    const seatMat = mobile
+      ? new THREE.MeshStandardMaterial({
+          color: 0xd7e7f7, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.5,
+          envMapIntensity: 1.5
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0xd9ecff, roughness: 0.03, metalness: 0, transmission: 0.92, thickness: 0.16,
+          ior: 1.5, attenuationColor: new THREE.Color(0xcfe6ff), attenuationDistance: 0.7,
+          clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5, transparent: true, opacity: 0.96
+        });
+    const seat = new THREE.Mesh(seatGeo, seatMat);
+    seat.rotation.x = Math.PI / 2;
+    seat.position.set(0, seatY, 0);
+    seat.renderOrder = 11;
+    group.add(seat);
+    // A thin bright lip catches the light along the top of the glass seat.
+    const lipGeo = new THREE.TorusGeometry(seatR + 0.014, 0.0045, 6, mobile ? 44 : 96);
+    const lipMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.85, 0.93, 1.0), transparent: true, opacity: mobile ? 0.4 : 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+    });
+    const lip = new THREE.Mesh(lipGeo, lipMat);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.set(0, seatY + 0.012, 0);
+    lip.renderOrder = 12;
+    group.add(lip);
   }
 
   /* ---------------- Varied, light snow ---------------- */

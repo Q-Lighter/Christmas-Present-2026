@@ -4,6 +4,7 @@ import { mergeStaticMeshes } from '../utils/merge.js';
 import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
   createBoughTexture, createKnitSet, createSnowBasin, createDetailedPine,
+  createFrostShrub, createTwigTexture, createMasonrySet,
   resetMaterialCache
 } from './kit.js';
 
@@ -103,11 +104,11 @@ function makeTerminalTexture(mobile) {
     const x = i * pw + pw * 0.13;
     const w = pw * 0.74;
     const wave = Math.sin(i * 2.1 + 0.7);
-    const bright = 0.7 + 0.3 * wave * wave;
+    const bright = 0.84 + 0.16 * wave * wave;
     const pane = ctx.createLinearGradient(0, y0, 0, y0 + ph);
-    pane.addColorStop(0, `rgb(${Math.round(255 * bright)}, ${Math.round(228 * bright)}, ${Math.round(166 * bright)})`);
-    pane.addColorStop(0.55, `rgb(${Math.round(255 * bright)}, ${Math.round(206 * bright)}, ${Math.round(128 * bright)})`);
-    pane.addColorStop(1, `rgb(${Math.round(212 * bright)}, ${Math.round(150 * bright)}, ${Math.round(84 * bright)})`);
+    pane.addColorStop(0, `rgb(${Math.round(255 * bright)}, ${Math.round(240 * bright)}, ${Math.round(186 * bright)})`);
+    pane.addColorStop(0.55, `rgb(${Math.round(255 * bright)}, ${Math.round(218 * bright)}, ${Math.round(140 * bright)})`);
+    pane.addColorStop(1, `rgb(${Math.round(228 * bright)}, ${Math.round(166 * bright)}, ${Math.round(96 * bright)})`);
     ctx.fillStyle = pane;
     ctx.fillRect(x, y0, w, ph);
     // Mullions.
@@ -185,8 +186,22 @@ export default {
     });
     snowGroundMat.bumpMap.repeat.set(6, 6);
     snowGroundMat.normalMap.repeat.set(6, 6);
-    const concrete = std(0xb9bfc9, { roughness: 0.88, envMapIntensity: 0.35 });
-    const shaftMat = std(0xccd2db, { roughness: 0.8, envMapIntensity: 0.4 });
+    // Concrete panels with recessed joints for the tower and terminal base.
+    const concreteSet = createMasonrySet({
+      w: 96, h: 128, base: '#cdd2da', mortar: '#787e87', kind: 'stone', seed: 23,
+      bumpStrength: 2.6, repeat: [1, 2]
+    });
+    const concrete = std(0xb9bfc9, { roughness: 0.88, envMapIntensity: 0.35, map: concreteSet.map, normalMap: concreteSet.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+    const concreteBack = std(0xffffff, {
+      map: concreteSet.map, bumpMap: concreteSet.bumpMap, normalMap: concreteSet.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85), bumpScale: 0.016,
+      roughness: 0.86, envMapIntensity: 0.4, side: THREE.BackSide
+    });
+    const shaftMat = std(0xffffff, {
+      map: concreteSet.map, bumpMap: concreteSet.bumpMap, normalMap: concreteSet.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95), bumpScale: 0.02,
+      roughness: 0.84, envMapIntensity: 0.42
+    });
     const towerRed = std(0xb23a32, { roughness: 0.7, envMapIntensity: 0.4 });
     const towerDark = std(0x37414e, { roughness: 0.62, envMapIntensity: 0.55 });
     const metalDark = std(0x262c34, { roughness: 0.55, metalness: 0.55, envMapIntensity: 0.7 });
@@ -350,6 +365,27 @@ export default {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 0.8, SEG), shaftMat);
     shaft.position.y = 0.46;
     tower.add(shaft);
+    // Service door, frame and two small warm windows on the shaft front.
+    const doorAng = 1.05;
+    const doorFrame = new THREE.Mesh(rbox(0.07, 0.122, 0.008, 0.003, 1), concrete);
+    doorFrame.position.set(Math.sin(doorAng) * 0.053, 0.088, Math.cos(doorAng) * 0.053);
+    doorFrame.rotation.y = doorAng;
+    tower.add(doorFrame);
+    const door = new THREE.Mesh(rbox(0.05, 0.1, 0.012, 0.004, 1), towerDark);
+    door.position.set(Math.sin(doorAng) * 0.057, 0.084, Math.cos(doorAng) * 0.057);
+    door.rotation.y = doorAng;
+    tower.add(door);
+    for (const wy of [0.4, 0.55]) {
+      const wr = 0.05 - 0.014 * (wy / 0.8);
+      const wFrame = new THREE.Mesh(rbox(0.03, 0.05, 0.008, 0.003, 1), towerDark);
+      wFrame.position.set(Math.sin(doorAng) * (wr + 0.001), wy, Math.cos(doorAng) * (wr + 0.001));
+      wFrame.rotation.y = doorAng;
+      tower.add(wFrame);
+      const wPane = new THREE.Mesh(rbox(0.02, 0.036, 0.006, 0.002, 1), windowSoft);
+      wPane.position.set(Math.sin(doorAng) * (wr + 0.006), wy, Math.cos(doorAng) * (wr + 0.006));
+      wPane.rotation.y = doorAng;
+      tower.add(wPane);
+    }
     for (const by of [0.27, 0.61]) {
       const h = by - 0.06;
       const rb = 0.05 - 0.014 * (h / 0.8);
@@ -372,6 +408,20 @@ export default {
     const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.095, SEG, 1, true), cabMat);
     cab.position.y = 0.94;
     tower.add(cab);
+    // Cab mullions, sill and head rings clearly frame the lit windows.
+    for (let i = 0; i < SEG; i++) {
+      const a = ((i + 0.5) / SEG) * TAU;
+      const mullion = new THREE.Mesh(rbox(0.008, 0.102, 0.008, 0.002, 1), towerDark);
+      mullion.position.set(Math.cos(a) * 0.083, 0.94, Math.sin(a) * 0.083);
+      mullion.rotation.y = -a + Math.PI / 2;
+      tower.add(mullion);
+    }
+    for (const [ry, rr2] of [[0.894, 0.081], [0.987, 0.09]]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rr2, 0.005, 5, SEG * 2), towerDark);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = ry;
+      tower.add(ring);
+    }
     const cabFloor = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.012, SEG), towerDark);
     cabFloor.position.y = 0.89;
     tower.add(cabFloor);
@@ -382,12 +432,30 @@ export default {
     roofSnow.scale.set(1, 0.24, 1);
     roofSnow.position.y = 1.012;
     tower.add(roofSnow);
+    // Gallery rail posts, top rail and snow resting on the ledge.
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * TAU;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.0036, 0.0036, 0.038, 5), towerDark);
+      post.position.set(Math.cos(a) * 0.093, 0.906, Math.sin(a) * 0.093);
+      tower.add(post);
+    }
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(0.093, 0.0042, 5, SEG * 2), towerDark);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.y = 0.925;
+    tower.add(rail);
+    for (const a of [0.35, 1.45, 2.55, 3.75, 4.9, 5.9]) {
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(0.024, 7, 5), snowPlain);
+      drift.scale.set(1.35, 0.42, 0.8);
+      drift.position.set(Math.cos(a) * 0.086, 0.894, Math.sin(a) * 0.086);
+      drift.rotation.y = -a;
+      tower.add(drift);
+    }
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.11, 6), towerDark);
     mast.position.y = 1.06;
     tower.add(mast);
 
     const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.8, 0.3, 0.16), toneMapped: false });
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), beaconMat);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 6), beaconMat);
     beacon.position.y = 1.122;
     tower.add(beacon);
     let beaconGlow = null;
@@ -402,7 +470,7 @@ export default {
         toneMapped: false
       }));
       beaconGlow.position.set(0, 1.122, 0);
-      beaconGlow.scale.set(0.34, 0.34, 1);
+      beaconGlow.scale.set(0.44, 0.44, 1);
       tower.add(beaconGlow);
     }
 
@@ -422,7 +490,7 @@ export default {
     const termTex = makeTerminalTexture(mobile);
     const termMat = new THREE.MeshBasicMaterial({
       map: termTex,
-      color: new THREE.Color(1.85, 1.7, 1.45),
+      color: new THREE.Color(2.1, 1.9, 1.58),
       toneMapped: false,
       side: THREE.BackSide
     });
@@ -455,6 +523,38 @@ export default {
     );
     fascia.position.y = TY1 - 0.004;
     terminal.add(fascia);
+
+    // Concrete kick plate along the glass base (inner face).
+    const kick = new THREE.Mesh(
+      new THREE.CylinderGeometry(TRF - 0.005, TRF - 0.005, 0.055, mobile ? 16 : 26, 1, true, TH0, TLEN),
+      concreteBack
+    );
+    kick.position.y = TY0 + 0.026;
+    terminal.add(kick);
+
+    // Mullion columns in front of the glazing and two warm entrance doors.
+    const terminalTrim = std(0x3c4551, { roughness: 0.6, envMapIntensity: 0.55 });
+    for (let k = 0; k < 7; k++) {
+      const a = TH0 + 0.04 + (k / 6) * (TLEN - 0.08);
+      const column = new THREE.Mesh(rbox(0.014, TH, 0.015, 0.003, 1), terminalTrim);
+      column.position.set(Math.sin(a) * (TRF - 0.012), (TY0 + TY1) * 0.5, Math.cos(a) * (TRF - 0.012));
+      column.rotation.y = a;
+      terminal.add(column);
+    }
+    for (const da of [TH0 + 0.3, TH0 + 0.7]) {
+      const frame = new THREE.Mesh(rbox(0.07, 0.12, 0.01, 0.004, 1), terminalTrim);
+      frame.position.set(Math.sin(da) * (TRF - 0.012), TY0 + 0.075, Math.cos(da) * (TRF - 0.012));
+      frame.rotation.y = da;
+      terminal.add(frame);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.048, 0.09), windowWarm);
+      pane.position.set(Math.sin(da) * (TRF - 0.02), TY0 + 0.075, Math.cos(da) * (TRF - 0.02));
+      pane.rotation.y = da + Math.PI;
+      terminal.add(pane);
+      const bar = new THREE.Mesh(rbox(0.007, 0.1, 0.006, 0.002, 1), terminalTrim);
+      bar.position.set(Math.sin(da) * (TRF - 0.023), TY0 + 0.075, Math.cos(da) * (TRF - 0.023));
+      bar.rotation.y = da;
+      terminal.add(bar);
+    }
 
     // Building end walls (run radially from the front face out to the glass).
     for (const a of [TH0 + 0.008, TH0 + TLEN - 0.008]) {
@@ -685,19 +785,31 @@ export default {
     });
     const barkMat = std(0x4a3122, { roughness: 0.95, envMapIntensity: 0.3 });
     const coreMat = std(0x153326, { roughness: 0.95, envMapIntensity: 0.3 });
-    for (const [px, pz, ph, pr] of [[-0.86, 0.02, 0.42, 0.15], [0.12, -0.9, 0.33, 0.12]]) {
+    for (const [px, pz, ph, pr] of [[-0.86, 0.02, 0.44, 0.17], [0.12, -0.9, 0.36, 0.14]]) {
       group.add(createDetailedPine({
         height: ph, radius: pr, tiers: mobile ? 3 : 4,
         needleMat: boughMat, barkMat, coreMat, snowMaterial: snowPlain,
         mobile, variant: px > 0 ? 5 : 2, x: px, y: groundAt(px, pz) - 0.014, z: pz
       }));
     }
+    // Two snow-dusted shrubs on the open snow at the front-left.
+    const twigMat = new THREE.MeshStandardMaterial({
+      map: createTwigTexture(mobile, 5), alphaTest: 0.34, side: THREE.DoubleSide,
+      roughness: 0.9, metalness: 0, envMapIntensity: 0.35
+    });
+    const berryMat = std(0x9c2428, { roughness: 0.5, envMapIntensity: 0.7 });
+    for (const [sx, sz, w, h, seed] of [[-0.38, 0.64, 0.24, 0.16, 1], [-0.14, 0.74, 0.21, 0.14, 2]]) {
+      const shrub = createFrostShrub({ twigMat, snowMaterial: snowPlain, berryMat, width: w, height: h, seed });
+      shrub.position.set(sx, groundAt(sx, sz) - 0.008, sz);
+      shrub.rotation.y = seed * 0.7;
+      group.add(shrub);
+    }
 
     /* ---------------- Tiny black silhouettes strolling inside the lit terminal windows ---------------- */
 
     // The painted glazing band spans from y0 = 0.2*TH to 0.83*TH of the wall.
     const termSillY = TY0 + 0.2 * TH + 0.004;
-    const SIL_COUNT = mobile ? 10 : 14;
+    const SIL_COUNT = mobile ? 12 : 16;
     const SIL_R = TRF - 0.016; // a hair in front of the painted panes, inside the terminal
     const LEG_LEN = 0.030;
     const silRnd = mulberry32(3301);
@@ -728,8 +840,8 @@ export default {
     silChildLegGeo.translate(0, -0.0095, 0);
 
     const silPeople = [];
-    const silArcStart = TH0 + 0.17;
-    const silArcEnd = TH0 + TLEN - 0.17;
+    const silArcStart = TH0 + 0.12;
+    const silArcEnd = TH0 + TLEN - 0.12;
     let caseCount = 0;
     let packCount = 0;
     let childCount = 0;
@@ -741,7 +853,7 @@ export default {
         phase: silRnd() * TAU,
         stride: 3.1 + silRnd() * 1.3,
         r: SIL_R + (silRnd() - 0.5) * 0.010,
-        scale: 0.86 + silRnd() * 0.28,
+        scale: 1.0 + silRnd() * 0.34,
         role: i % 4,
         caseSlot: -1,
         packSlot: -1,
@@ -866,11 +978,11 @@ export default {
         1.0, 0.78, 0.42, 0.8, 0.6, 0.3, 0.62, 0.46, 0.22, 0.46, 0.34, 0.16, 0.3, 0.22, 0.1, 0.6, 0.46, 0.24
       ], 3));
       sleighTrail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
-        size: mobile ? 0.13 : 0.15,
+        size: mobile ? 0.18 : 0.2,
         map: glowTexture,
         vertexColors: true,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.78,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         sizeAttenuation: true,
@@ -884,8 +996,13 @@ export default {
     // Merge the sleigh's own parts so its loop costs only a few draw calls.
     mergeStaticMeshes(sleigh, { vertexColorSimple: true });
 
-    const SLEIGH_R = 0.5;
-    const SLEIGH_Y = 0.7;
+    // Larger sleigh on a tighter, lower orbit so it never touches the glass.
+    // Worst case is the tail fin top (local -0.38, 0.30): at scale 1.18,
+    // R 0.36, Y 0.60 its distance from the globe centre is about 1.11,
+    // leaving a safe margin inside the 1.16 glass.
+    sleigh.scale.setScalar(1.18);
+    const SLEIGH_R = 0.36;
+    const SLEIGH_Y = 0.6;
 
     /* ---------------- Animation ---------------- */
 
@@ -895,8 +1012,8 @@ export default {
       const gp = bp * bp * bp;
       beaconMat.color.setRGB(0.45 + 3.0 * gp, 0.05 + 0.3 * gp, 0.04 + 0.14 * gp);
       if (beaconGlow) {
-        beaconGlow.material.opacity = 0.14 + 0.62 * gp;
-        const sc = 0.2 + 0.26 * gp;
+        beaconGlow.material.opacity = 0.2 + 0.8 * gp;
+        const sc = 0.26 + 0.36 * gp;
         beaconGlow.scale.set(sc, sc, 1);
       }
 

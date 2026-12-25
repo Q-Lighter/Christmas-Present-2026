@@ -3,8 +3,9 @@ import { TAU, mulberry32 } from '../utils/math.js';
 import { mergeStaticMeshes } from '../utils/merge.js';
 import {
   rbox, std, glowMat, snowMat, limb, makeCanvas, canvasTexture,
-  createBoughTexture, createKnitSet, createPaintedWoodSet, createMasonryTexture,
-  createCobbleTexture, createSnowBasin, createDetailedPine, cablePoint, tubeAlong, resetMaterialCache
+  createBoughTexture, createKnitSet, createPaintedWoodSet, createMasonrySet,
+  createRoofTileSet, createCobbleTexture, createSnowBasin, createDetailedPine,
+  cablePoint, tubeAlong, resetMaterialCache
 } from './kit.js';
 
 function boughMaterial(texture) {
@@ -68,23 +69,49 @@ export default {
     const barkMat = std(0x4a3122, { roughness: 0.95, envMapIntensity: 0.3 });
     const coreMat = std(0x163627, { roughness: 0.95, envMapIntensity: 0.3 });
     const woodBump = createPaintedWoodSet({ w: 96, h: 96, base: '#6a4326', dark: '#3a2414', planks: 4, horizontal: true, seed: 12 });
-    const woodMat = std(0xffffff, { map: woodBump.map, roughness: 0.82, envMapIntensity: 0.4 });
+    const woodMat = std(0xffffff, {
+      map: woodBump.map, bumpMap: woodBump.bumpMap, normalMap: woodBump.normalMap,
+      normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.82, envMapIntensity: 0.4
+    });
     const trimMat = std(0x3d2818, { roughness: 0.72, envMapIntensity: 0.45 });
+    // Wall sets carry colour, bump and normal maps so stones and bricks read as
+    // raised blocks with recessed mortar.
+    const stoneSet = createMasonrySet({ w: 128, h: 128, base: '#8b8277', mortar: '#5e574f', kind: 'stone', seed: 5, bumpStrength: 3.4 });
     const stoneMat = std(0xffffff, {
-      map: createMasonryTexture({ w: 128, h: 128, base: '#8b8277', mortar: '#5e574f', kind: 'stone', seed: 5 }),
-      roughness: 0.92,
-      envMapIntensity: 0.32
+      map: stoneSet.map, bumpMap: stoneSet.bumpMap, normalMap: stoneSet.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.92, envMapIntensity: 0.32
     });
-    const wallCream = std(0xffffff, { map: createMasonryTexture({ w: 128, h: 128, base: '#e2cda9', kind: 'plaster', seed: 2 }), roughness: 0.9, envMapIntensity: 0.35 });
-    const wallOchre = std(0xffffff, { map: createMasonryTexture({ w: 128, h: 128, base: '#d5ad7e', kind: 'plaster', seed: 6 }), roughness: 0.9, envMapIntensity: 0.35 });
+    const creamSet = createMasonrySet({ w: 128, h: 128, base: '#e2cda9', kind: 'plaster', seed: 2 });
+    const wallCream = std(0xffffff, {
+      map: creamSet.map, normalMap: creamSet.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.9, envMapIntensity: 0.35
+    });
+    const ochreSet = createMasonrySet({ w: 128, h: 128, base: '#d5ad7e', kind: 'plaster', seed: 6 });
+    const wallOchre = std(0xffffff, {
+      map: ochreSet.map, normalMap: ochreSet.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.9, envMapIntensity: 0.35
+    });
+    const brickSet = createMasonrySet({ w: 128, h: 128, base: '#a85c47', mortar: '#c9b39c', kind: 'brick', seed: 9, bumpStrength: 3.4 });
     const wallBrick = std(0xffffff, {
-      map: createMasonryTexture({ w: 128, h: 128, base: '#a85c47', mortar: '#c9b39c', kind: 'brick', seed: 9 }),
-      roughness: 0.9,
-      envMapIntensity: 0.35
+      map: brickSet.map, bumpMap: brickSet.bumpMap, normalMap: brickSet.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.9, envMapIntensity: 0.35
     });
-    const wallBlue = std(0xffffff, { map: createMasonryTexture({ w: 128, h: 128, base: '#9db3c0', kind: 'plaster', seed: 13 }), roughness: 0.9, envMapIntensity: 0.35 });
-    const roofDark = std(0x4a3030, { roughness: 0.82, envMapIntensity: 0.35 });
-    const roofGreen = std(0x2f4538, { roughness: 0.82, envMapIntensity: 0.35 });
+    const blueSet = createMasonrySet({ w: 128, h: 128, base: '#9db3c0', kind: 'plaster', seed: 13 });
+    const wallBlue = std(0xffffff, {
+      map: blueSet.map, normalMap: blueSet.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.9, envMapIntensity: 0.35
+    });
+    // Tiled roofs with relief; the snow has slipped on the lower courses.
+    const tileDark = createRoofTileSet({ base: '#5a3a36', dark: '#2a1a18', seed: 5 });
+    const tileGreen = createRoofTileSet({ base: '#3c5a49', dark: '#1c2d24', seed: 9 });
+    const roofDark = std(0xffffff, {
+      map: tileDark.map, bumpMap: tileDark.bumpMap, normalMap: tileDark.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.8, envMapIntensity: 0.38
+    });
+    const roofGreen = std(0xffffff, {
+      map: tileGreen.map, bumpMap: tileGreen.bumpMap, normalMap: tileGreen.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.8, envMapIntensity: 0.38
+    });
     const doorWood = std(0x4c2c19, { roughness: 0.72, envMapIntensity: 0.4 });
     const windowMat = glowMat(2.45, 1.42, 0.58);
     const fairyMat = glowMat(3.0, 1.85, 0.78);
@@ -111,10 +138,9 @@ export default {
       { x: -0.70, z: -0.06, r: 0.26, s: 0.4 },   // big Christmas tree
       { x: -0.64, z: 0.30, r: 0.17, s: 0.36 },   // market stall (front-left)
       { x: -0.24, z: 0.68, r: 0.12, s: 0.32 },   // big snowman
-      { x: 0.36, z: 0.70, r: 0.09, s: 0.28 },    // small snowman
-      { x: 0.05, z: 0.42, r: 0.15, s: 0.34 },    // dancing snowman couple (front)
+      { x: 0.0, z: 0.44, r: 0.15, s: 0.34 },     // dancing snowman couple (front)
       { x: -0.17, z: 0.17, r: 0.14, s: 0.32 },   // dancing snowman couple (square)
-      { x: 0.48, z: 0.26, r: 0.21, s: 0.4 }      // band stage
+      { x: 0.62, z: 0.48, r: 0.21, s: 0.4 }      // band stage (front right)
     ];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * TAU;
@@ -201,13 +227,15 @@ export default {
         slab.position.set(side * (w * 0.25 + 0.006), topY + gh * 0.5 + 0.012, 0);
         slab.rotation.z = -side * angle;
         g.add(slab);
-        const snow = new THREE.Mesh(rbox(slopeLen * 0.98, 0.034, d + 0.062, 0.014, 2), snowPlain);
-        snow.position.set(side * (w * 0.25 + 0.006), topY + gh * 0.5 + 0.036, 0);
+        // Settled snow lies on the upper half of the roof, so the lower tile
+        // courses stay visible.
+        const snow = new THREE.Mesh(rbox(slopeLen * 0.54, 0.034, d + 0.062, 0.014, 2), snowPlain);
+        snow.position.set(side * (w * 0.13 + 0.006), topY + gh * 0.74 + 0.036, 0);
         snow.rotation.z = -side * angle;
         g.add(snow);
         const snowLump = new THREE.Mesh(new THREE.SphereGeometry(w * 0.16, 10, 6), snowPlain);
-        snowLump.scale.set(1.2, 0.42, 1.5);
-        snowLump.position.set(side * w * 0.2, topY + gh * 0.42 + 0.055, d * 0.2);
+        snowLump.scale.set(1.25, 0.34, 1.5);
+        snowLump.position.set(side * w * 0.3, topY + gh * 0.28 + 0.03, d * 0.22);
         snowLump.rotation.z = -side * angle;
         g.add(snowLump);
       }
@@ -250,6 +278,19 @@ export default {
       capSnow.scale.set(1.15, 0.45, 1.15);
       capSnow.position.set(w * 0.25, topY + gh * 0.55 + 0.103, -d * 0.14);
       g.add(capSnow);
+      // Clay chimney pot.
+      const potMat = std(0x8a4a36, { roughness: 0.85 });
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.052, 10), potMat);
+      pot.position.set(w * 0.25, topY + gh * 0.55 + 0.128, -d * 0.14);
+      g.add(pot);
+      // Gutter along the front eave with a downpipe at the left corner.
+      const gutter = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, w + 0.03, 8), ironMat);
+      gutter.rotation.z = Math.PI / 2;
+      gutter.position.set(0, topY + 0.006, d * 0.5 + 0.024);
+      g.add(gutter);
+      const downpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, h - 0.01, 7), ironMat);
+      downpipe.position.set(-w * 0.485, topY - h * 0.5 + 0.02, d * 0.5 + 0.022);
+      g.add(downpipe);
 
       // Windows: warm panes, dark frames, muntins, shutters and snowy sills.
       const rows = h > 0.225 ? 2 : 1;
@@ -505,12 +546,38 @@ export default {
         nCols: segs,
         rowCount: 3,
         point: (u, v) => arcPoint(u, from.r + (to.r - from.r) * v, from.y + (to.y - from.y) * v),
-        flip
+        flip,
+        uvU: arc * 2.7,
+        uvV: 1.0
       });
+      const mixPt = (a, b, t) => ({ r: a.r + (b.r - a.r) * t, y: a.y + (b.y - a.y) * t });
       g.add(new THREE.Mesh(slope(eaveF, ridge, true), roofMat));
       g.add(new THREE.Mesh(slope(eaveB, ridge, false), roofMat));
-      g.add(new THREE.Mesh(slope({ r: eaveF.r - 0.005, y: eaveF.y + 0.028 }, { r: ridge.r, y: ridge.y + 0.034 }, true), snowPlain));
+      // Snow settles on the upper part of the roof; the lower tile courses show.
+      const snowFrom = mixPt(eaveF, ridge, 0.46);
+      g.add(new THREE.Mesh(slope({ r: snowFrom.r - 0.005, y: snowFrom.y + 0.026 }, { r: ridge.r, y: ridge.y + 0.034 }, true), snowPlain));
       g.add(new THREE.Mesh(slope({ r: eaveB.r + 0.005, y: eaveB.y + 0.028 }, { r: ridge.r, y: ridge.y + 0.034 }, false), snowPlain));
+      // Soft snow patches on the exposed front tiles.
+      for (const [u, tt] of [[0.22, 0.24], [0.55, 0.3], [0.82, 0.2]]) {
+        const a = -halfArc + u * halfArc * 2;
+        const sp = mixPt(eaveF, ridge, tt);
+        const lump = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), snowPlain);
+        lump.scale.set(1.3, 0.34, 0.7);
+        lump.position.set(Math.sin(a) * (sp.r - 0.012), sp.y + 0.034, Math.cos(a) * (sp.r - 0.012));
+        lump.rotation.y = a;
+        g.add(lump);
+      }
+      // Gutter along the front eave with a downpipe at the left end.
+      const gutterPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const a = -halfArc + (i / 10) * halfArc * 2;
+        gutterPts.push(new THREE.Vector3(Math.sin(a) * (eaveF.r + 0.016), eaveF.y + 0.006, Math.cos(a) * (eaveF.r + 0.016)));
+      }
+      g.add(tubeAlong(gutterPts, 0.011, ironMat, mobile ? 10 : 16, 5));
+      const gpA = -halfArc + 0.025;
+      const downpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, h - 0.04, 7), ironMat);
+      downpipe.position.set(Math.sin(gpA) * (rFront(0.02) - 0.01), h * 0.5, Math.cos(gpA) * (rFront(0.02) - 0.01));
+      g.add(downpipe);
       // Snow roll along the ridge.
       const ridgePts = [];
       for (let i = 0; i <= 8; i++) {
@@ -633,7 +700,18 @@ export default {
         capSnow.position.copy(cap.position);
         capSnow.position.y += 0.02;
         g.add(capSnow);
-        chimneyWorld = new THREE.Vector3(Math.sin(ca) * cr, yTop + 0.25, Math.cos(ca) * cr);
+        // Clay chimney pot with its own snow cap.
+        const potMat = std(0x8a4a36, { roughness: 0.85 });
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.027, 0.06, 10), potMat);
+        pot.position.copy(chimney.position);
+        pot.position.y += 0.15;
+        g.add(pot);
+        const potSnow = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), snowPlain);
+        potSnow.scale.set(1.15, 0.45, 1.15);
+        potSnow.position.copy(pot.position);
+        potSnow.position.y += 0.032;
+        g.add(potSnow);
+        chimneyWorld = new THREE.Vector3(Math.sin(ca) * cr, yTop + 0.28, Math.cos(ca) * cr);
       }
 
       // Soft warm halo in front of the lit windows (packed into one glow draw).
@@ -848,7 +926,7 @@ export default {
       [townHallPeak, Apeak, 0.06],
       [Apeak, Bpeak, 0.045],
       [treeTop, stallPeak, 0.05],
-      [Bpeak, new THREE.Vector3(0.47, groundAt(0.48, 0.26) + 0.3, 0.2), 0.04]
+      [Bpeak, new THREE.Vector3(0.62, groundAt(0.62, 0.48) + 0.4, 0.44), 0.045]
     ];
     const bulbPositions = [];
     const bulbColors = [];
@@ -1082,18 +1160,20 @@ export default {
       return g;
     }
 
-    addSnowman({ x: -0.24, z: 0.68, rotY: 0.10, scale: 1.55, coatIdx: 0, scarfIdx: 0, hatStyle: 'top', seed: 0 });
-    addSnowman({ x: 0.36, z: 0.70, rotY: -0.22, scale: 1.1, coatIdx: 2, scarfIdx: 2, hatStyle: 'bucket', seed: 1 });
+    // One big snowman guards the left front; the right front is kept clear for
+    // the band, so the small extra snowman was retired to avoid crowding.
 
-    /* ---------------- Small band playing in rhythm ---------------- */
+    /* ---------------- Small band playing in rhythm (front right) ---------------- */
 
-    const stageX = 0.48;
-    const stageZ = 0.26;
+    // The stage stands in the open front-right snow, clear of the dancing
+    // couples and snowmen, turned toward the viewer so all three players read.
+    const stageX = 0.62;
+    const stageZ = 0.48;
     const stageY = groundAt(stageX, stageZ) - 0.01;
     const stage = new THREE.Group();
     stage.position.set(stageX, stageY, stageZ);
-    stage.rotation.y = -0.62;
-    stage.scale.setScalar(1.42);
+    stage.rotation.y = -0.38;
+    stage.scale.setScalar(1.46);
     group.add(stage);
     const platform = new THREE.Mesh(rbox(0.32, 0.036, 0.19, 0.012, 2), woodMat);
     platform.position.y = 0.018;
@@ -1101,6 +1181,12 @@ export default {
     const apron = new THREE.Mesh(rbox(0.31, 0.055, 0.012, 0.006, 1), canopyGreen);
     apron.position.set(0, 0.03, 0.097);
     stage.add(apron);
+    // Banked snow around the foot of the platform.
+    const stageSnow = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.036, 6, 20), snowPlain);
+    stageSnow.rotation.x = Math.PI / 2;
+    stageSnow.scale.set(1.05, 0.42, 0.62);
+    stageSnow.position.set(0, 0.004, 0);
+    stage.add(stageSnow);
     const stageTop = 0.036;
 
     const skinMats = [std(0xe0b08a, { roughness: 0.75 }), std(0xc78f68, { roughness: 0.75 }), std(0xeac3a0, { roughness: 0.75 }), std(0x9a6a4b, { roughness: 0.75 })];
@@ -1320,7 +1406,7 @@ export default {
       couples.push(couple);
       return couple;
     }
-    addCouple({ x: 0.05, z: 0.42, rotY: 0.38, phase: 0, scale: 1.34, variant: 0 });
+    addCouple({ x: 0.0, z: 0.44, rotY: 0.38, phase: 0, scale: 1.28, variant: 0 });
     addCouple({ x: -0.17, z: 0.17, rotY: -0.4, phase: 2.1, scale: 1.2, variant: 1 });
 
     /* ---------------- Chimney smoke (soft, looping sprites) ---------------- */
@@ -1362,17 +1448,19 @@ export default {
       const beat = time * 1.8 * Math.PI;
       for (const anim of bandAnims) {
         if (anim.type === 'bow') {
-          anim.node.rotation.z = 0.06 + Math.sin(beat * 2.0) * 0.3;
-          anim.node.rotation.x = -0.1 + Math.cos(beat * 2.0) * 0.11;
+          // Long, clear bow strokes at double time.
+          anim.node.rotation.z = 0.06 + Math.sin(beat * 2.0) * 0.36;
+          anim.node.rotation.x = -0.1 + Math.cos(beat * 2.0) * 0.15;
         } else if (anim.type === 'bellows') {
-          anim.node.scale.x = 1 + 0.42 * Math.abs(Math.sin(beat * 0.5)) + 0.06 * Math.sin(beat);
+          anim.node.scale.x = 1 + 0.46 * Math.abs(Math.sin(beat * 0.75)) + 0.07 * Math.sin(beat * 1.5);
         } else if (anim.type === 'drum') {
-          anim.node.rotation.x = 0.16 + 0.44 * Math.max(0, Math.sin(beat + anim.phase));
-          anim.node.rotation.z = (anim.phase ? -1 : 1) * (0.07 + 0.13 * Math.sin(beat + anim.phase));
+          // Sticks lift high and strike the skin on the beat.
+          anim.node.rotation.x = 0.2 + 0.54 * Math.max(0, Math.sin(beat * 2.0 + anim.phase));
+          anim.node.rotation.z = (anim.phase ? -1 : 1) * (0.08 + 0.16 * Math.sin(beat * 2.0 + anim.phase));
         } else if (anim.type === 'nod') {
-          anim.node.position.y = anim.baseY + 0.009 * Math.abs(Math.sin(beat * 0.5 + 0.6));
-          anim.node.rotation.x = 0.14 * Math.sin(beat * 0.5 + 0.6);
-          anim.node.rotation.z = 0.07 * Math.sin(beat * 0.5);
+          anim.node.position.y = anim.baseY + 0.012 * Math.abs(Math.sin(beat + 0.6));
+          anim.node.rotation.x = 0.19 * Math.sin(beat + 0.6);
+          anim.node.rotation.z = 0.08 * Math.sin(beat * 0.5);
         }
       }
 

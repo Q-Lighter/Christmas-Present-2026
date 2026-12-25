@@ -8,7 +8,8 @@ const loaders = {
   Grandad: () => import('./grandad.js').then((module) => module.default),
   Grandma: () => import('./grandma.js').then((module) => module.default),
   Harry: () => import('./harry.js').then((module) => module.default),
-  Mum: () => import('./mum.js').then((module) => module.default)
+  Mum: () => import('./mum.js').then((module) => module.default),
+  '2026': () => import('./twenty26.js').then((module) => module.default)
 };
 
 export async function loadScene(name) {

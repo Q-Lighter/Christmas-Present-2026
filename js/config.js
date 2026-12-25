@@ -6,7 +6,7 @@ export const CONFIG = {
   cameraTiltDeg: 15,
   cameraTarget: [0, 1.24, -0.25],
   cameraDistance: 10.6,
-  names: ['Grandad', 'Grandma', 'Harry', 'Mum'],
+  names: ['Grandad', 'Grandma', 'Harry', 'Mum', '2026'],
   storageKey: 'family-christmas-snowglobes:v1',
   globe: {
     center: [0, 1.61, 0.35],

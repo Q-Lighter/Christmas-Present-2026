@@ -62,6 +62,9 @@ let perfStart = 0;
 let perfFrames = 0;
 let snowDensity = 1;
 let pageReady = false;
+let globeLevel = GLOBE_LIGHT_LOCKED;
+let darkMix = 0;
+let letterFill = null;
 
 const state = {
   mode: 'locked', // locked | unlocking | unlocked
@@ -174,7 +177,8 @@ function beginUnlock(name) {
   snowglobe.snow.setStorm(0);
   snowglobe.snow.setBrightness(SNOW_CALM);
   letter3d.hide();
-  lights.globe.intensity = GLOBE_LIGHT_LOCKED;
+  globeLevel = GLOBE_LIGHT_LOCKED;
+  lights.globe.intensity = globeLevel;
   updateHotspots();
 }
 
@@ -187,7 +191,8 @@ function finishUnlock() {
   snowglobe.setEngravingReveal(1);
   snowglobe.setSceneGlow(1);
   letter3d.setReveal(1);
-  lights.globe.intensity = GLOBE_LIGHT_UNLOCKED;
+  globeLevel = GLOBE_LIGHT_UNLOCKED;
+  lights.globe.intensity = globeLevel;
   updateHotspots();
   ui.setHint('Tap the letter to open it', { visible: true, autoQuiet: 7000 });
 }
@@ -206,7 +211,8 @@ function enterUnlockedInstant(name) {
   snowglobe.snow.setStorm(0);
   snowglobe.snow.setBrightness(SNOW_CALM);
   letter3d.showInstant();
-  lights.globe.intensity = GLOBE_LIGHT_UNLOCKED;
+  globeLevel = GLOBE_LIGHT_UNLOCKED;
+  lights.globe.intensity = globeLevel;
   updateHotspots();
   ui.setHint('Tap the letter to open it', { visible: true, autoQuiet: 7000 });
 }
@@ -423,14 +429,34 @@ function frame(now) {
   // Light the cabin: the room behind is baked, but the hearth embers still
   // flicker and the globe light breathes as the main source.
   lights.update(elapsed);
-  // The cool globe light breathes gently, so the glass and snow shimmer.
-  lights.globe.intensity *= 0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4);
+
+  // Near-black room mode (the 2026 globe): key, moon rim, hearth and the baked
+  // room drop almost to black, while the globe light and its table pool rise.
+  // Everything blends smoothly so the change never pops.
+  {
+    const darkTarget = snowglobe.darkness;
+    darkMix += (darkTarget - darkMix) * Math.min(1, dtReal * 2.2);
+    const roomDim = 1 - 0.76 * darkMix;
+    lights.key.intensity = lights.bases.key * roomDim;
+    lights.dawn.intensity = lights.bases.dawn * roomDim;
+    lights.hemi.intensity = 0.09 * roomDim;
+    lights.fire.intensity *= roomDim;
+    lights.mantel.intensity *= roomDim;
+    if (letterFill) letterFill.intensity = 2.6 * darkMix;
+    const bgDim = 1 - 0.86 * darkMix;
+    scene.backgroundIntensity = bgDim;
+    pipeline.setWideDim(bgDim);
+    // The globe light breathes gently, so the glass and snow shimmer.
+    lights.globe.intensity =
+      globeLevel * (1 - 0.78 * darkMix) * (0.93 + 0.07 * Math.sin(elapsed * 1.7 + 0.4));
+  }
+
   table.update(elapsed);
   if (fireOverlay) {
     // The baked hearth is dimmed with the room, so the live flame shimmer is a
     // little stronger to keep the fireplace flicker readable.
     fireOverlay.material.opacity =
-      0.2 + 0.07 * Math.sin(elapsed * 5.6) + 0.035 * Math.sin(elapsed * 11.3 + 1.0);
+      (0.2 + 0.07 * Math.sin(elapsed * 5.6) + 0.035 * Math.sin(elapsed * 11.3 + 1.0)) * (1 - 0.65 * darkMix);
   }
   snowglobe.update(elapsed, dtReal);
   letter3d.update(elapsed);
@@ -589,6 +615,12 @@ async function init() {
     snowglobe = createSnowglobe({ mats, quality, lights, warmup: warmupScene });
     scene.add(snowglobe.group);
 
+    // A quiet warm fill that lifts only the sealed letter when a globe asks
+    // for a near-black room (the 2026 scene), so the letter stays findable.
+    letterFill = new THREE.PointLight(0xffe0b4, 0, 3.6, 2);
+    letterFill.position.set(0.98, 0.62, 1.86);
+    scene.add(letterFill);
+
     letter3d = createLetter({ mats, quality });
     scene.add(letter3d.group);
 
@@ -689,7 +721,8 @@ async function init() {
       snowglobe.reset();
       snowglobe.setSceneGlow(0);
       letter3d.hide();
-      lights.globe.intensity = GLOBE_LIGHT_LOCKED;
+      globeLevel = GLOBE_LIGHT_LOCKED;
+      lights.globe.intensity = globeLevel;
       ui.setHint('Tap the nameplate to begin', { visible: true });
     }
 

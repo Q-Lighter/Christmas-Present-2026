@@ -62,6 +62,7 @@ class FramingPass extends Pass {
       tDiffuse: { value: null },
       tWide: { value: null },
       uWideSpan: { value: 6.4 },
+      uWideDim: { value: 1 },
       uResolution: { value: new THREE.Vector2(1, 1) },
       uCompOrigin: { value: new THREE.Vector2(0, 0) },
       uCompSize: { value: new THREE.Vector2(1, 1) },
@@ -88,6 +89,7 @@ class FramingPass extends Pass {
         uniform sampler2D tDiffuse;
         uniform sampler2D tWide;
         uniform float uWideSpan;
+        uniform float uWideDim;
         uniform vec2 uResolution;
         uniform vec2 uCompOrigin;
         uniform vec2 uCompSize;
@@ -215,7 +217,7 @@ class FramingPass extends Pass {
             // 9:16 crop of that wider camera matches this scene's perspective.
             vec2 wideUv = vec2(0.5 + (compUv.x - 0.5) / uWideSpan, compUv.y);
             float radius = 0.0015 + dc * 0.0035;
-            vec3 bg = softSide(wideUv, radius);
+            vec3 bg = softSide(wideUv, radius) * uWideDim;
 
             // Blurred sides stay in the same warm cabin: only a gentle falloff,
             // with no dark bands toward the screen edges.
@@ -368,6 +370,11 @@ export class Pipeline {
   setWideBackdrop(texture, span = 6.4) {
     this.framingPass.uniforms.tWide.value = texture;
     this.framingPass.uniforms.uWideSpan.value = span;
+  }
+
+  /** Brightness of the blurred side room (the 2026 globe dims the room). */
+  setWideDim(value) {
+    this.framingPass.uniforms.uWideDim.value = value;
   }
 
   /** Where the globe sits on screen (composition UV) and how strongly the

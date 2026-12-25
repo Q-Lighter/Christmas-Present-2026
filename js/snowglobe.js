@@ -753,8 +753,10 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
   function update(time, dt) {
     snow.advance(dt);
     snow.update(time);
-    // Soft breathing pool of warm light on the table under the globe.
-    lightPool.material.opacity = (0.18 + 0.08 * sceneGlow) * (0.9 + 0.1 * Math.sin(time * 1.55));
+    // Soft breathing pool of warm light on the table under the globe. Scenes
+    // that ask for a near-black room (darkness: 1) spill a stronger pool.
+    const darkBoost = 1 + 1.7 * (sceneHandle?.darkness || 0);
+    lightPool.material.opacity = (0.18 + 0.08 * sceneGlow) * darkBoost * (0.9 + 0.1 * Math.sin(time * 1.55));
     if (sceneHandle && sceneRoot.visible) {
       sceneHandle.update?.(time, dt, reveal);
     }
@@ -771,6 +773,7 @@ export function createSnowglobe({ mats, quality = {}, lights, warmup = null }) {
     get centerWorld() { return CENTER.clone(); },
     get sceneName() { return sceneName; },
     get reveal() { return reveal; },
+    get darkness() { return sceneHandle?.darkness || 0; },
     prepareScene,
     clearScene,
     setSceneReveal,

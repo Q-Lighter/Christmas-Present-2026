@@ -27,17 +27,17 @@ const SNOW_VERT = /* glsl */`
 
     // Each flake rides a flattened orbit inside the glass.
     float shell = sqrt(max(0.0, uRadius * uRadius - y * y));
-    float orbit = (0.06 + 0.88 * pow(aSeed.z, 0.62)) * shell * 0.975;
+    float orbit = (0.05 + 0.9 * pow(aSeed.z, 0.62)) * shell * 0.975;
 
     // Calm slow drift, plus a separate integrated swirl phase. The extra
     // phase only advances during the storm, so flakes spin up and then
     // settle where they stopped instead of rewinding.
     float angle = aSeed.x * TAU
-      + uTime * (0.10 + aSpeed * 0.2)
+      + uTime * (0.09 + aSpeed * 0.16)
       + uSwirlPhase * (2.6 + aSpeed * 3.8);
 
-    float bob = sin(uTime * (0.35 + aSpeed * 0.55) + aPhase) * 0.045 * (1.0 + uStorm * 1.4);
-    float lift = uStorm * (0.10 * sin(aSeed.x * 37.0 + aPhase) + 0.16 * (aSeed.z - 0.5));
+    float bob = sin(uTime * (0.32 + aSpeed * 0.5) + aPhase) * 0.04 * (1.0 + uStorm * 1.3);
+    float lift = uStorm * (0.1 * sin(aSeed.x * 37.0 + aPhase) + 0.16 * (aSeed.z - 0.5));
     y = clamp(y + bob + lift, -uRadius * 0.95, uRadius * 0.95);
 
     vec3 p = vec3(cos(angle) * orbit, y, sin(angle) * orbit);
@@ -55,14 +55,14 @@ const SNOW_VERT = /* glsl */`
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
 
-    float twinkle = 0.72 + 0.28 * sin(uTime * (1.4 + aSpeed * 2.0) + aPhase * 3.0);
+    float twinkle = 0.7 + 0.3 * sin(uTime * (1.3 + aSpeed * 1.9) + aPhase * 3.0);
     vTwinkle = twinkle;
     vTint = 0.5 + 0.5 * sin(aSeed.x * 41.0 + aSeed.z * 17.0);
 
-    float sizeWorld = aSize * (1.0 + uStorm * 0.6);
-    gl_PointSize = clamp(sizeWorld * uSize * uPixelScale / max(0.1, -mv.z), 1.05, uMaxPoint);
+    float sizeWorld = aSize * (1.0 + uStorm * 0.45);
+    gl_PointSize = clamp(sizeWorld * uSize * uPixelScale / max(0.1, -mv.z), 1.25, uMaxPoint);
 
-    vAlpha = (0.5 + 0.36 * aSeed.z) * (1.0 + uStorm * 0.72);
+    vAlpha = clamp((0.42 + 0.34 * aSeed.z) * (1.0 + uStorm * 0.95), 0.0, 1.0);
   }
 `;
 
@@ -79,22 +79,23 @@ const SNOW_FRAG = /* glsl */`
 
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    if (tex.a < 0.012) discard;
+    if (tex.a < 0.015) discard;
 
-    vec3 warm = vec3(1.0, 0.86, 0.69);
-    vec3 cool = vec3(0.95, 0.975, 1.0);
-    vec3 col = mix(warm, cool, vTint);
-    col *= uBrightness * mix(0.84, 1.48, vTwinkle) * (1.0 + uStorm * 0.16);
+    // Cool, crystal flakes against the warm room.
+    vec3 cool = vec3(0.93, 0.97, 1.0);
+    vec3 warm = vec3(1.0, 0.94, 0.84);
+    vec3 col = mix(warm, cool, 0.78 + 0.22 * vTint);
+    col *= uBrightness * mix(0.84, 1.26, vTwinkle) * (1.0 + uStorm * 0.12);
 
     gl_FragColor = vec4(col, tex.a * vAlpha);
   }
 `;
 
 /**
- * A GPU particle system that lives inside the globe.
- * Calm: gentle continuous snow. Storm: dense swirling blizzard.
+ * GPU snow that lives inside the globe. A single points draw call covers both
+ * the calm drift and the dense swirling storm.
  */
-export function createSnow({ count, radius, texture, pixelScale, maxPoint = 24, size = 1 }) {
+export function createSnow({ count, radius, texture, pixelScale, maxPoint = 20, size = 1 }) {
   const random = mulberry32(20261225);
 
   const positions = new Float32Array(count * 3);
@@ -107,7 +108,8 @@ export function createSnow({ count, radius, texture, pixelScale, maxPoint = 24, 
     seeds[i * 3] = random();
     seeds[i * 3 + 1] = random();
     seeds[i * 3 + 2] = random();
-    sizes[i] = 0.008 + 0.022 * Math.pow(random(), 1.8);
+    // Mostly small flakes, with a scattering of larger soft ones.
+    sizes[i] = 0.0065 + 0.030 * Math.pow(random(), 2.6);
     speeds[i] = random();
     phases[i] = random() * TAU;
   }
@@ -127,7 +129,7 @@ export function createSnow({ count, radius, texture, pixelScale, maxPoint = 24, 
     uPixelScale: { value: pixelScale },
     uSize: { value: size },
     uMaxPoint: { value: maxPoint },
-    uBrightness: { value: 1.36 },
+    uBrightness: { value: 1.16 },
     uMap: { value: texture }
   };
 
@@ -156,6 +158,10 @@ export function createSnow({ count, radius, texture, pixelScale, maxPoint = 24, 
     },
     setBrightness(value) {
       uniforms.uBrightness.value = value;
+    },
+    setDensity(fraction) {
+      const amount = Math.max(1, Math.floor(count * Math.min(1, Math.max(0.1, fraction))));
+      geometry.setDrawRange(0, amount);
     },
     advance(dt) {
       const storm = Math.max(0, Math.min(1.25, uniforms.uStorm.value));

@@ -333,7 +333,7 @@ export function createRoom({ mats, quality = {} }) {
       map: mats.textures.flame,
       color: i === 4 ? 0xffdf9e : 0xffc47a,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.76,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false
@@ -350,7 +350,7 @@ export function createRoom({ mats, quality = {} }) {
     map: mats.textures.glow,
     color: 0xff8a3c,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.22,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false
@@ -666,10 +666,10 @@ export function createRoom({ mats, quality = {} }) {
       flame.scale.set(base.w * (0.9 + 0.14 * flick), base.h * flick, 1);
       flame.position.x = base.x + Math.sin(t * 0.83) * 0.022;
       flame.position.y = base.y + (flick - 0.9) * 0.1;
-      flame.material.opacity = 0.68 + 0.28 * flick;
+      flame.material.opacity = 0.6 + 0.22 * flick;
       flame.material.rotation = Math.sin(t * 0.6) * 0.06;
     }
-    fireHalo.material.opacity = 0.25 + 0.06 * Math.sin(time * 5.6) + 0.03 * Math.sin(time * 11.3 + 1.0);
+    fireHalo.material.opacity = 0.18 + 0.05 * Math.sin(time * 5.6) + 0.025 * Math.sin(time * 11.3 + 1.0);
   }
 
   return { group, update };

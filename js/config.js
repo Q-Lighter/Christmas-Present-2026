@@ -10,15 +10,15 @@ export const CONFIG = {
     radius: 1.03,
     world: [0, 0, 0.35]
   },
-  dof: {
-    focus: 9.05,
-    aperture: 0.0039,
-    maxblur: 0.03
+  quality: {
+    maxPixelRatio: 1.5,
+    mobileMinPixelRatio: 0.7,
+    desktopMinPixelRatio: 0.85
   },
   bloom: {
-    strength: 0.44,
-    radius: 0.72,
-    threshold: 0.86
+    strength: 0.24,
+    radius: 0.55,
+    threshold: 0.9
   },
   exposure: 1.0
 };

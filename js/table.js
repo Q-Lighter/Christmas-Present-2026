@@ -44,7 +44,7 @@ function buildCandle({ mats, x, z, height, radius, phase }) {
     clearcoat: 0.32,
     clearcoatRoughness: 0.5,
     emissive: new THREE.Color(0xff8c44),
-    emissiveIntensity: 0.055,
+    emissiveIntensity: 0.028,
     envMapIntensity: 0.55
   });
 
@@ -77,35 +77,36 @@ function buildCandle({ mats, x, z, height, radius, phase }) {
 
   const flameMat = new THREE.SpriteMaterial({
     map: mats.textures.flame,
-    color: 0xffffff,
+    color: 0xffe8c8,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.78,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false
   });
   const flame = new THREE.Sprite(flameMat);
   flame.position.set(0, flameY, 0.0);
-  flame.scale.set(0.2, 0.35, 1);
+  flame.scale.set(0.155, 0.26, 1);
   group.add(flame);
 
   const core = new THREE.Sprite(flameMat.clone());
-  core.material.opacity = 0.8;
-  core.position.set(0, flameY - 0.01, 0.012);
-  core.scale.set(0.085, 0.2, 1);
+  core.material.color.setHex(0xfff4dc);
+  core.material.opacity = 0.5;
+  core.position.set(0, flameY - 0.008, 0.012);
+  core.scale.set(0.06, 0.135, 1);
   group.add(core);
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: mats.textures.glow,
     color: 0xff9a52,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.13,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false
   }));
   halo.position.set(0, flameY + 0.02, -0.01);
-  halo.scale.set(0.82, 0.82, 1);
+  halo.scale.set(0.5, 0.5, 1);
   group.add(halo);
 
   return { group, flame, core, halo, baseY: 0.2 + height, phase };
@@ -206,12 +207,12 @@ export function createTable({ mats, quality = {}, lights }) {
       const t = time * 9 + c.phase * 3.1;
       const flicker = 0.88 + 0.1 * Math.sin(t) + 0.06 * Math.sin(t * 2.3 + 1.1) + 0.04 * Math.sin(t * 3.7);
       const lean = 0.035 * Math.sin(t * 0.7 + 1.2);
-      c.flame.scale.set(0.2 * (0.92 + 0.12 * flicker), 0.36 * flicker, 1);
+      c.flame.scale.set(0.155 * (0.92 + 0.12 * flicker), 0.26 * flicker, 1);
       c.flame.material.rotation = lean;
-      c.flame.material.opacity = 0.82 + 0.16 * flicker;
-      c.core.scale.set(0.085 * (0.95 + 0.1 * flicker), 0.205 * flicker, 1);
-      c.halo.material.opacity = 0.28 + 0.1 * flicker;
-      c.halo.scale.setScalar(0.78 + 0.08 * flicker);
+      c.flame.material.opacity = 0.68 + 0.12 * flicker;
+      c.core.scale.set(0.06 * (0.95 + 0.1 * flicker), 0.135 * flicker, 1);
+      c.halo.material.opacity = 0.1 + 0.05 * flicker;
+      c.halo.scale.setScalar(0.5 + 0.05 * flicker);
     }
   }
 

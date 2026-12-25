@@ -6,8 +6,8 @@ import mum from './mum.js';
 /**
  * One module per valid name. Each module exports:
  *   id, label, create() -> { group, update(time, dt) }
- * The current modules are placeholders; replace their contents later
- * without touching the unlock flow.
+ * Grandad is the finished Globe One scene. Grandma, Harry and Mum are
+ * placeholders that can be filled in without touching the unlock flow.
  */
 const modules = [grandad, grandma, harry, mum];
 

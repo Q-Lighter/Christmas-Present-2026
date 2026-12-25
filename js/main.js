@@ -9,6 +9,8 @@ import { createSnowglobe } from './snowglobe.js';
 import { createLetter } from './letter.js';
 import { createUI } from './ui.js';
 import { Pipeline } from './pipeline.js';
+import { bakeBlurredBackdrop } from './backdrop.js';
+import { mergeStaticMeshes } from './utils/merge.js';
 import scenes from './scenes/index.js';
 
 const canvas = document.getElementById('stage');
@@ -20,11 +22,16 @@ const mobile = coarsePointer || Math.min(window.innerWidth, window.innerHeight) 
 const quality = {
   mobile,
   anisotropy: 4,
-  dprCap: mobile ? 1.36 : 1.65,
-  minDpr: mobile ? 0.8 : 1.0
+  dprCap: CONFIG.quality.maxPixelRatio,
+  minDpr: mobile ? CONFIG.quality.mobileMinPixelRatio : CONFIG.quality.desktopMinPixelRatio
 };
 const DPR_CAP = quality.dprCap;
 const MIN_DPR = quality.minDpr;
+
+const SNOW_CALM = 1.16;
+const SNOW_STORM = 0.34;
+const GLOBE_LIGHT_LOCKED = 1.45;
+const GLOBE_LIGHT_UNLOCKED = 2.35;
 
 let renderer = null;
 let scene = null;
@@ -36,6 +43,7 @@ let room = null;
 let table = null;
 let snowglobe = null;
 let letter3d = null;
+let fireOverlay = null;
 let layout = null;
 let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, DPR_CAP));
 let dprOverride = null;
@@ -44,7 +52,7 @@ let renderedFrames = 0;
 let lastFrame = 0;
 let perfStart = 0;
 let perfFrames = 0;
-let perfChecks = 0;
+let snowDensity = 1;
 let pageReady = false;
 
 const state = {
@@ -119,6 +127,7 @@ const ui = createUI({
   },
   onLetterClose() {
     if (state.overlay === 'letter') state.overlay = null;
+    lastFrame = performance.now();
     ui.setHint('Tap the letter to open it', { visible: true, quiet: true });
     updateHotspots();
   }
@@ -155,9 +164,9 @@ function beginUnlock(name) {
   snowglobe.setSceneGlow(0);
   snowglobe.setSceneReveal(0);
   snowglobe.snow.setStorm(0);
-  snowglobe.snow.setBrightness(1.36);
+  snowglobe.snow.setBrightness(SNOW_CALM);
   letter3d.hide();
-  lights.globe.intensity = 1.9;
+  lights.globe.intensity = GLOBE_LIGHT_LOCKED;
   updateHotspots();
 }
 
@@ -165,12 +174,12 @@ function finishUnlock() {
   state.mode = 'unlocked';
   state.overlay = null;
   snowglobe.snow.setStorm(0);
-  snowglobe.snow.setBrightness(1.36);
+  snowglobe.snow.setBrightness(SNOW_CALM);
   snowglobe.setSceneReveal(1);
   snowglobe.setEngravingReveal(1);
   snowglobe.setSceneGlow(1);
   letter3d.setReveal(1);
-  lights.globe.intensity = 3.15;
+  lights.globe.intensity = GLOBE_LIGHT_UNLOCKED;
   updateHotspots();
   ui.setHint('Tap the letter to open it', { visible: true, autoQuiet: 7000 });
 }
@@ -187,9 +196,9 @@ function enterUnlockedInstant(name) {
   snowglobe.setEngravingReveal(1);
   snowglobe.setSceneGlow(1);
   snowglobe.snow.setStorm(0);
-  snowglobe.snow.setBrightness(1.36);
+  snowglobe.snow.setBrightness(SNOW_CALM);
   letter3d.showInstant();
-  lights.globe.intensity = 3.15;
+  lights.globe.intensity = GLOBE_LIGHT_UNLOCKED;
   updateHotspots();
   ui.setHint('Tap the letter to open it', { visible: true, autoQuiet: 7000 });
 }
@@ -208,7 +217,7 @@ function updateUnlocking(dt) {
     storm = 1.0 - easeInOutCubic(clamp01((t - 2.0) / 2.15));
   }
   snowglobe.snow.setStorm(Math.max(0, storm));
-  snowglobe.snow.setBrightness(1.36 + 0.44 * Math.max(0, storm));
+  snowglobe.snow.setBrightness(SNOW_CALM + SNOW_STORM * Math.max(0, storm));
 
   // Snow settles to reveal this name's scene.
   const revealP = clamp01((t - 2.1) / 2.15);
@@ -219,8 +228,9 @@ function updateUnlocking(dt) {
   const engraveP = clamp01((t - 2.75) / 1.1);
   snowglobe.setEngravingReveal(easeOutCubic(engraveP));
 
-  // The warm light inside the globe rises with the reveal.
-  lights.globe.intensity = 1.9 + 1.25 * easeOutCubic(clamp01(t / 3.7));
+  // The cool light inside the globe rises with the reveal.
+  lights.globe.intensity =
+    GLOBE_LIGHT_LOCKED + (GLOBE_LIGHT_UNLOCKED - GLOBE_LIGHT_LOCKED) * easeOutCubic(clamp01(t / 3.7));
 
   // The sealed letter pops into place beside the globe.
   const letterP = clamp01((t - 3.85) / 0.9);
@@ -376,6 +386,10 @@ function frame(now) {
   const rawDt = Math.max(0.001, (now - lastFrame) / 1000);
   const dtReal = Math.min(0.05, rawDt);
   lastFrame = now;
+
+  // Save battery and GPU time while the letter covers the scene.
+  if (state.overlay === 'letter') return;
+
   elapsed += dtReal;
 
   // Catch device-pixel-ratio changes that arrive after start-up (for example
@@ -391,20 +405,23 @@ function frame(now) {
     updateUnlocking(Math.min(0.25, rawDt));
   } else {
     snowglobe.snow.setStorm(0);
-    snowglobe.snow.setBrightness(1.36);
+    snowglobe.snow.setBrightness(SNOW_CALM);
   }
 
-  // Light the cabin: flicker fire, candles and fairy lights.
+  // Light the cabin: the room behind is baked, but its fire and the live
+  // table candles still flicker.
   lights.update(elapsed);
-  room.update(elapsed);
   table.update(elapsed);
+  if (fireOverlay) {
+    fireOverlay.material.opacity =
+      0.095 + 0.035 * Math.sin(elapsed * 5.6) + 0.018 * Math.sin(elapsed * 11.3 + 1.0);
+  }
   snowglobe.update(elapsed, dtReal);
   letter3d.update(elapsed);
 
-  // The globe lights breathe gently and stay the focal point.
+  // The glass reflections stay quiet and clear; no broad glow sprites.
   const wake = state.mode === 'unlocked' ? 1 : state.mode === 'unlocking' ? snowglobe.reveal : 0;
-  snowglobe.globeGlow.material.opacity = 0.25 + 0.12 * wake + 0.022 * Math.sin(elapsed * 1.8);
-  snowglobe.glassMat.envMapIntensity = 2.4 + 0.15 * wake;
+  snowglobe.glassMat.envMapIntensity = 1.3 + 0.25 * wake;
 
   pipeline.render(dtReal, elapsed);
   renderedFrames++;
@@ -414,21 +431,30 @@ function frame(now) {
     pageReady = true;
     ui.hideLoader();
     updateHotspots();
-    perfStart = now + 5200;
+    perfStart = now + 3800;
     perfFrames = 0;
   }
 
-  // Adaptive resolution keeps mid-range phones smooth.
-  if (pageReady && dpr > MIN_DPR + 0.01 && state.overlay !== 'letter' && state.mode !== 'unlocking' && !document.hidden) {
+  // Adaptive quality: step resolution down when the frame rate drops, then
+  // drop bloom, then thin the snow. Once all steps are used it stays put.
+  const fullyDegraded =
+    dpr <= MIN_DPR + 0.01 && !pipeline.bloomEnabled && snowDensity <= 0.55;
+  if (pageReady && !fullyDegraded && !document.hidden) {
     if (perfStart && now >= perfStart) {
       perfFrames++;
-      if (now - perfStart > 3000) {
+      if (now - perfStart > 2600) {
         const fps = (perfFrames * 1000) / (now - perfStart);
-        if (fps < 28 && perfChecks < (mobile ? 3 : 2)) {
-          dpr = Math.max(MIN_DPR, dpr - (mobile ? 0.18 : 0.2));
-          dprOverride = dpr;
-          perfChecks++;
-          resize();
+        if (fps < 30) {
+          if (dpr > MIN_DPR + 0.01) {
+            dpr = Math.max(MIN_DPR, dpr - 0.18);
+            dprOverride = dpr;
+            resize();
+          } else if (pipeline.bloomEnabled) {
+            pipeline.setBloomEnabled(false);
+          } else if (snowDensity > 0.55) {
+            snowDensity = 0.55;
+            snowglobe.snow.setDensity(snowDensity);
+          }
         }
         perfStart = now;
         perfFrames = 0;
@@ -442,10 +468,10 @@ function frame(now) {
 function waitForFonts() {
   if (!document.fonts) return Promise.resolve();
   const loads = [
+    document.fonts.load('700 160px "Cinzel"'),
     document.fonts.load('600 112px "Cinzel"'),
-    document.fonts.load('700 148px "Cinzel"'),
-    document.fonts.load('400 64px "Pinyon Script"'),
     document.fonts.load('500 20px "Cormorant Garamond"'),
+    document.fonts.load('400 20px "Cormorant SC"'),
     document.fonts.ready
   ];
   return Promise.race([
@@ -477,7 +503,7 @@ async function init() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.autoClear = true;
 
     quality.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -493,7 +519,7 @@ async function init() {
 
     // Small warm/cool reflection studio for glass, brass and polished wood.
     scene.environment = createEnvironment(renderer);
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = 0.4;
 
     mats = createMaterials(renderer, quality);
     await fontsPromise;
@@ -501,6 +527,7 @@ async function init() {
     lights = createLighting(scene, quality);
 
     room = createRoom({ mats, quality });
+    mergeStaticMeshes(room.group);
     scene.add(room.group);
 
     table = createTable({ mats, quality, lights });
@@ -514,6 +541,59 @@ async function init() {
 
     pipeline = new Pipeline(renderer, scene, camera);
 
+    // Bake the softly blurred room once, then keep only its texture as the
+    // background. Static shadows are rendered into the shadow map once here.
+    // A second, much wider bake supplies the seamless blurred sides on wide
+    // screens, mapped from the same camera position and vertical field of view.
+    const WIDE_SPAN = 6.4;
+    const hiddenForBake = [table.group, snowglobe.group, letter3d.group];
+    room.update(0);
+    renderer.shadowMap.needsUpdate = true;
+    const backdrop = bakeBlurredBackdrop({
+      renderer,
+      scene,
+      camera,
+      hide: hiddenForBake,
+      width: 360,
+      height: 640,
+      radius: 2.1,
+      passes: 2
+    });
+    const wideCamera = camera.clone();
+    wideCamera.aspect = CONFIG.baseAspect * WIDE_SPAN;
+    wideCamera.updateProjectionMatrix();
+    const wideBackdrop = bakeBlurredBackdrop({
+      renderer,
+      scene,
+      camera: wideCamera,
+      hide: hiddenForBake,
+      width: 864,
+      height: 240,
+      radius: 1.5,
+      passes: 2
+    });
+    scene.background = backdrop.texture;
+    scene.userData.backdrop = backdrop.target;
+    scene.userData.backdropWide = wideBackdrop.target;
+    pipeline.setWideBackdrop(wideBackdrop.texture, WIDE_SPAN);
+    room.group.visible = false;
+    renderer.shadowMap.autoUpdate = false;
+    lights.mantel.visible = false;
+
+    // A faint live fire shimmer in front of the baked hearth.
+    fireOverlay = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mats.textures.glow,
+      color: 0xff8a3c,
+      transparent: true,
+      opacity: 0.1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    }));
+    fireOverlay.position.set(-1.33, 0.62, -6.82);
+    fireOverlay.scale.set(1.7, 1.35, 1);
+    scene.add(fireOverlay);
+
     ui.setParchmentBackground(mats.textures.parchmentDataURL);
 
     // Start state: straight to the remembered name, or a blank waiting globe.
@@ -526,7 +606,7 @@ async function init() {
       snowglobe.reset();
       snowglobe.setSceneGlow(0);
       letter3d.hide();
-      lights.globe.intensity = 1.9;
+      lights.globe.intensity = GLOBE_LIGHT_LOCKED;
       ui.setHint('Tap the nameplate to begin', { visible: true });
     }
 

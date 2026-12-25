@@ -315,11 +315,11 @@ body {
   display: grid;
   place-items: center;
   padding:
-    max(18px, env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-top, 0px))
     16px
-    max(18px, env(safe-area-inset-bottom, 0px));
+    max(16px, env(safe-area-inset-bottom, 0px));
   background:
-    radial-gradient(ellipse at 50% 48%, rgba(22, 12, 8, 0.38), rgba(5, 3, 2, 0.7) 78%);
+    radial-gradient(ellipse at 50% 48%, rgba(22, 12, 8, 0.4), rgba(5, 3, 2, 0.72) 78%);
   -webkit-backdrop-filter: blur(28px) saturate(0.7) brightness(0.58);
   backdrop-filter: blur(28px) saturate(0.7) brightness(0.58);
   perspective: 1400px;
@@ -327,13 +327,21 @@ body {
 
 .letter-wrap {
   position: relative;
-  width: min(88vw, 438px, calc((100vh - 44px) * 0.727));
-  width: min(88vw, 438px, calc((100dvh - 44px) * 0.727));
+  width: min(86vw, 430px, calc((100vh - 52px) * 0.727));
+  width: min(86vw, 430px, calc((100dvh - 52px) * 0.727));
   aspect-ratio: 640 / 880;
-  filter:
-    drop-shadow(0 34px 46px rgba(0, 0, 0, 0.62))
-    drop-shadow(0 8px 12px rgba(0, 0, 0, 0.38));
-  transform: rotate(-1.1deg);
+  padding: clamp(7px, 1.9vmin, 12px);
+  overflow: hidden;
+  border-radius: 4px;
+  background:
+    linear-gradient(150deg, #7a1d23 0%, #5d1319 44%, #450c12 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 222, 176, 0.34),
+    inset 0 0 0 5px rgba(43, 7, 10, 0.58),
+    inset 0 0 18px rgba(20, 3, 5, 0.6),
+    0 34px 46px rgba(0, 0, 0, 0.62),
+    0 8px 12px rgba(0, 0, 0, 0.38);
+  transform: rotate(-1deg);
   animation: letterIn 0.58s cubic-bezier(0.16, 0.86, 0.24, 1) both;
   will-change: transform;
 }
@@ -341,8 +349,13 @@ body {
 .parchment {
   --paper: #ead7b3;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
+  padding: 16.5% 10.5% 13.5%;
   overflow: hidden;
   container-type: inline-size;
   clip-path: polygon(
@@ -364,7 +377,7 @@ body {
   background-size: 100% 100%;
   color: var(--ink);
   font-family: "Cormorant Garamond", Georgia, serif;
-  text-align: left;
+  text-align: center;
   outline: none;
   cursor: default;
   user-select: text;
@@ -377,11 +390,11 @@ body {
   inset: 0;
   z-index: 2;
   background:
-    linear-gradient(90deg, rgba(74, 40, 14, 0.24), transparent 5%, transparent 95%, rgba(74, 40, 14, 0.24)),
-    linear-gradient(180deg, rgba(74, 40, 14, 0.2), transparent 4.5%, transparent 95.5%, rgba(74, 40, 14, 0.26));
+    linear-gradient(90deg, rgba(74, 40, 14, 0.2), transparent 4.5%, transparent 95.5%, rgba(74, 40, 14, 0.2)),
+    linear-gradient(180deg, rgba(74, 40, 14, 0.16), transparent 4%, transparent 95.5%, rgba(74, 40, 14, 0.22));
   box-shadow:
-    inset 0 0 70px rgba(92, 52, 18, 0.32),
-    inset 0 0 16px rgba(70, 36, 10, 0.3);
+    inset 0 0 54px rgba(92, 52, 18, 0.28),
+    inset 0 0 13px rgba(70, 36, 10, 0.26);
   pointer-events: none;
 }
 
@@ -389,7 +402,7 @@ body {
   position: absolute;
   inset: 0;
   z-index: 3;
-  opacity: 0.3;
+  opacity: 0.28;
   mix-blend-mode: multiply;
   pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
@@ -399,9 +412,9 @@ body {
 .letter-sprig {
   position: absolute;
   z-index: 1;
-  top: 6.4cqw;
+  top: 4.8%;
   left: 50%;
-  width: 25cqw;
+  width: 21cqw;
   height: auto;
   transform: translateX(-50%);
   fill: rgba(74, 94, 64, 0.62);
@@ -422,67 +435,69 @@ body {
 .letter-sign {
   position: relative;
   z-index: 1;
+  width: 100%;
   margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .letter-to {
-  padding-top: 20.5cqw;
-  color: #34200f;
-  font-family: "Pinyon Script", "Cormorant Garamond", cursive;
-  font-size: 11.2cqw;
-  font-weight: 400;
-  line-height: 1.18;
-  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.4);
+  color: #3a200f;
+  font-size: 9.4cqw;
+  font-weight: 600;
+  letter-spacing: 0.008em;
+  line-height: 1.15;
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.42);
 }
 
 .letter-to::after {
   content: "";
   display: block;
-  width: 26cqw;
+  width: 28cqw;
   height: 1px;
-  margin: 2.4cqw 0 0 0.6cqw;
-  background: linear-gradient(90deg, rgba(115, 76, 40, 0.5), rgba(115, 76, 40, 0));
+  margin: 2.5cqw auto 0;
+  background: linear-gradient(90deg, rgba(115, 76, 40, 0), rgba(115, 76, 40, 0.55), rgba(115, 76, 40, 0));
 }
 
 .letter-body {
-  max-width: 100%;
-  margin-top: 6.2cqw;
+  margin-top: 5.8cqw;
   color: #3d2716;
-  font-size: 5.55cqw;
+  font-size: 5.45cqw;
   font-weight: 500;
   letter-spacing: 0.004em;
-  line-height: 1.62;
-  text-wrap: pretty;
+  line-height: 1.56;
   text-shadow: 0 1px 0 rgba(255, 246, 224, 0.28);
 }
 
 .letter-love {
-  margin-top: 8.6cqw;
+  margin-top: 7.4cqw;
   color: #3b2413;
-  font-family: "Pinyon Script", "Cormorant Garamond", cursive;
-  font-size: 8.4cqw;
+  font-size: 6.7cqw;
+  font-style: italic;
+  font-weight: 500;
   line-height: 1.2;
 }
 
 .letter-sign {
-  margin-top: 1.2cqw;
-  margin-left: 4.5cqw;
+  margin-top: 0.7cqw;
   color: #32200f;
-  font-family: "Pinyon Script", "Cormorant Garamond", cursive;
-  font-size: 13.8cqw;
+  font-size: 10.4cqw;
+  font-style: italic;
+  font-weight: 600;
   line-height: 1.1;
-  text-shadow: 0 1px 0 rgba(255, 244, 220, 0.4);
+  text-shadow: 0 1px 0 rgba(255, 244, 220, 0.42);
 }
 
 .letter-seal {
   position: absolute;
-  right: 7.4cqw;
-  bottom: 7cqw;
+  right: 6.6cqw;
+  bottom: 6.6cqw;
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 11.4cqw;
-  height: 11.4cqw;
+  width: 10.8cqw;
+  height: 10.8cqw;
   border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%;
   background:
     radial-gradient(circle at 36% 28%, rgba(255, 156, 124, 0.62), transparent 38%),
@@ -497,8 +512,8 @@ body {
 
 .letter-seal span {
   color: rgba(68, 8, 12, 0.82);
-  font-family: "Cinzel", "Cormorant Garamond", serif;
-  font-size: 6.4cqw;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 6.5cqw;
   font-weight: 700;
   line-height: 1;
   text-shadow: 0 1px 0 rgba(255, 160, 128, 0.34);
@@ -563,7 +578,9 @@ body {
 .loader-sub {
   margin: 0;
   color: rgba(222, 170, 104, 0.82);
-  font-family: "Pinyon Script", "Cormorant Garamond", cursive;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
   font-size: clamp(20px, 5.6vw, 26px);
   line-height: 1.4;
 }

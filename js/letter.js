@@ -51,7 +51,7 @@ export function createLetter({ mats, quality = {} }) {
   const group = new THREE.Group();
   group.visible = false;
 
-  const basePosition = new THREE.Vector3(0.965, 0.009, 1.225);
+  const basePosition = new THREE.Vector3(0.82, 0.009, 1.225);
   const baseRotation = new THREE.Euler(-0.2, -0.27, 0.11, 'YXZ');
   group.position.copy(basePosition);
   group.rotation.copy(baseRotation);

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -35,15 +34,15 @@ const GradeShader = {
       // Split tone: cool, inky shadows; creamy golden highlights.
       vec3 shadowTint = vec3(0.88, 0.98, 1.12);
       vec3 midTint = vec3(1.035, 1.0, 0.955);
-      vec3 highTint = vec3(1.085, 1.0, 0.875);
+      vec3 highTint = vec3(1.07, 1.0, 0.89);
       vec3 tint = mix(shadowTint, mix(midTint, highTint, smoothstep(0.32, 1.35, l)), smoothstep(0.012, 0.4, l));
       c *= tint;
 
       // Richness and a gentle S-curve in linear light.
       float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l2), c, 1.17);
-      c = pow(max(c, vec3(0.0)), vec3(1.055));
-      c *= 1.08;
+      c = mix(vec3(l2), c, 1.16);
+      c = pow(max(c, vec3(0.0)), vec3(1.05));
+      c *= 1.04;
 
       gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
     }
@@ -60,13 +59,15 @@ class FramingPass extends Pass {
 
     this.uniforms = {
       tDiffuse: { value: null },
+      tWide: { value: null },
+      uWideSpan: { value: 6.4 },
       uResolution: { value: new THREE.Vector2(1, 1) },
       uCompOrigin: { value: new THREE.Vector2(0, 0) },
       uCompSize: { value: new THREE.Vector2(1, 1) },
       uCompAspect: { value: CONFIG.baseAspect },
       uExposure: { value: CONFIG.exposure },
       uTime: { value: 0 },
-      uGrain: { value: 0.016 }
+      uGrain: { value: 0.014 }
     };
 
     const material = new THREE.ShaderMaterial({
@@ -80,6 +81,8 @@ class FramingPass extends Pass {
         varying vec2 vUv;
 
         uniform sampler2D tDiffuse;
+        uniform sampler2D tWide;
+        uniform float uWideSpan;
         uniform vec2 uResolution;
         uniform vec2 uCompOrigin;
         uniform vec2 uCompSize;
@@ -88,21 +91,18 @@ class FramingPass extends Pass {
         uniform float uTime;
         uniform float uGrain;
 
-        // Clamped sampling lets the portrait's edge colours bleed smoothly
-        // outwards instead of echoing a second copy of the scene.
-        vec3 sampleBackdrop(vec2 uv) {
-          return texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
-        }
-
-        vec3 blurBackground(vec2 uv, float radius) {
-          vec3 col = sampleBackdrop(uv);
-          float total = 1.0;
-          for (int i = 0; i < 21; i++) {
+        // The wide sides come from a separate, wider bake of the same room.
+        // It continues the cabin naturally: no mirrored duplicates, no
+        // clamped edge columns and no smeared streaks.
+        vec3 softSide(vec2 uv, float radius) {
+          vec3 col = vec3(0.0);
+          float total = 0.0;
+          for (int i = 0; i < 8; i++) {
             float fi = float(i) + 0.5;
-            float r = sqrt(fi / 21.0) * radius;
+            float r = sqrt(fi / 8.0) * radius;
             float a = fi * 2.39996323;
-            vec2 offs = vec2(cos(a), sin(a) * uCompAspect) * r;
-            col += sampleBackdrop(uv + offs);
+            vec2 offs = vec2(cos(a), sin(a)) * r;
+            col += texture2D(tWide, clamp(uv + offs, 0.0, 1.0)).rgb;
             total += 1.0;
           }
           return col / total;
@@ -149,29 +149,36 @@ class FramingPass extends Pass {
           // Work in physical pixel coordinates so the portrait frame is exact.
           vec2 frag = gl_FragCoord.xy;
           vec2 compUv = (frag - uCompOrigin) / uCompSize;
-
           vec3 sharp = texture2D(tDiffuse, clamp(compUv, 0.0, 1.0)).rgb;
 
           // Distance (in composition widths) outside the fixed portrait frame.
           float d = max(max(-compUv.x, compUv.x - 1.0), max(-compUv.y, compUv.y - 1.0));
           vec3 color = sharp;
 
-          if (d > 0.0001) {
-            float weight = smoothstep(0.0, 0.08, d);
-            float radius = 0.02 + pow(min(d, 2.4), 1.12) * 0.13;
-            vec3 bg = blurBackground(compUv, radius);
+          if (d > 0.0002) {
+            float dc = min(d, 2.6);
+            // Map the portrait coordinate into the wide room bake. The centre
+            // 9:16 crop of that wider camera matches this scene's perspective.
+            vec2 wideUv = vec2(0.5 + (compUv.x - 0.5) / uWideSpan, compUv.y);
+            float radius = 0.0015 + dc * 0.0035;
+            vec3 bg = softSide(wideUv, radius);
 
-            // Blurred sides recede slightly into the warm dark cabin.
+            // Blurred sides recede gently into the warm dark cabin.
             float lum = dot(bg, vec3(0.2126, 0.7152, 0.0722));
             bg = mix(vec3(lum), bg, 0.88);
-            bg *= mix(1.0, 0.8, smoothstep(0.02, 1.5, d));
+            float far = smoothstep(0.02, 1.9, dc);
+            bg *= mix(1.0, 0.68, far);
+            bg = mix(bg, vec3(0.016, 0.009, 0.006), far * 0.25);
+
+            // Smooth start right at the edge: no seam and no hard transition.
+            float weight = smoothstep(0.0, 0.18, d);
             color = mix(sharp, bg, weight);
           }
 
           // Subtle cinematic vignette inside the portrait composition.
           vec2 vuv = clamp(compUv, 0.0, 1.0) - 0.5;
-          float vig = 1.0 - smoothstep(0.22, 0.82, length(vuv * vec2(1.02, 0.86)));
-          color *= mix(0.83, 1.0, vig);
+          float vig = 1.0 - smoothstep(0.24, 0.86, length(vuv * vec2(1.02, 0.86)));
+          color *= mix(0.84, 1.0, vig);
 
           color = ACESFilmicToneMapping(color);
           color = linearToSRGB(color);
@@ -232,15 +239,9 @@ export class Pipeline {
     this.composer = new EffectComposer(renderer, target);
     this.composer.renderToScreen = true;
 
+    // No depth-of-field pass: the room is baked and blurred once at start-up.
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
-
-    this.bokehPass = new BokehPass(scene, camera, {
-      focus: CONFIG.dof.focus,
-      aperture: CONFIG.dof.aperture,
-      maxblur: CONFIG.dof.maxblur
-    });
-    this.composer.addPass(this.bokehPass);
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(1, 1),
@@ -257,6 +258,19 @@ export class Pipeline {
     this.composer.addPass(this.framingPass);
   }
 
+  get bloomEnabled() {
+    return this.bloomPass.enabled;
+  }
+
+  setBloomEnabled(enabled) {
+    this.bloomPass.enabled = Boolean(enabled);
+  }
+
+  setWideBackdrop(texture, span = 6.4) {
+    this.framingPass.uniforms.tWide.value = texture;
+    this.framingPass.uniforms.uWideSpan.value = span;
+  }
+
   setSize({ viewportW, viewportH, compW, compH, pixelRatio }) {
     const vw = Math.max(2, Math.round(viewportW * pixelRatio));
     const vh = Math.max(2, Math.round(viewportH * pixelRatio));
@@ -268,6 +282,12 @@ export class Pipeline {
 
     this.composer.setPixelRatio(1);
     this.composer.setSize(cw, ch);
+
+    // Keep the bloom mip chain at half the composition resolution.
+    this.bloomPass.setSize(
+      Math.max(2, Math.round(cw * 0.5)),
+      Math.max(2, Math.round(ch * 0.5))
+    );
 
     this.framingPass.setLayout({ vw, vh, cw, ch });
     this.physical = { vw, vh, cw, ch };
